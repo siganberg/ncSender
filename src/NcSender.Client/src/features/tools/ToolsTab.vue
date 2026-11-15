@@ -481,8 +481,9 @@
     <Teleport to="body">
       <div v-if="showSlotSelector" class="slot-selector-overlay" @click="closeSlotSelector">
         <div
+          ref="slotSelectorPopup"
           class="slot-selector-popup"
-          :style="{ top: slotSelectorPosition.top + 'px', left: slotSelectorPosition.left + 'px' }"
+          :style="{ top: slotSelectorPosition.top + 'px', left: slotSelectorPosition.left + 'px', maxHeight: slotSelectorPosition.maxHeight }"
           @click.stop
         >
           <div class="slot-selector-header">Assign to Slot</div>
@@ -548,7 +549,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { api } from '../../lib/api.js';
 import Dialog from '../../components/Dialog.vue';
 import ConfirmPanel from '../../components/ConfirmPanel.vue';
@@ -750,7 +751,8 @@ const visibleSlots = 18;
 // Slot selector popup state
 const showSlotSelector = ref(false);
 const slotSelectorTool = ref<Tool | null>(null);
-const slotSelectorPosition = ref({ top: 0, left: 0 });
+const slotSelectorPosition = ref<{ top: number; left: number; maxHeight?: string }>({ top: 0, left: 0 });
+const slotSelectorPopup = ref<HTMLElement | null>(null);
 
 // Tool form data
 const defaultToolForm = () => ({
@@ -903,15 +905,27 @@ const scrollToToolInSlot = (slotNum: number) => {
   }
 };
 
-const openSlotSelector = (tool: Tool, event: MouseEvent) => {
+// Below the cell, as tall as its slots (up to half the screen); above it
+// when there's no room below, else on the roomier side, scrolling.
+const openSlotSelector = async (tool: Tool, event: MouseEvent) => {
   const target = event.currentTarget as HTMLElement;
   const rect = target.getBoundingClientRect();
-  slotSelectorPosition.value = {
-    top: rect.bottom + 4,
-    left: rect.left
-  };
+  slotSelectorPosition.value = { top: rect.bottom + 4, left: rect.left };
   slotSelectorTool.value = tool;
   showSlotSelector.value = true;
+  await nextTick();
+  const popup = slotSelectorPopup.value;
+  if (!popup) return;
+  const margin = 8, height = popup.offsetHeight;
+  const below = window.innerHeight - rect.bottom - 4 - margin, above = rect.top - 4 - margin;
+  if (height <= below) return;
+  if (height <= above) {
+    slotSelectorPosition.value = { top: rect.top - 4 - height, left: rect.left };
+  } else if (above > below) {
+    slotSelectorPosition.value = { top: margin, left: rect.left, maxHeight: `${above}px` };
+  } else {
+    slotSelectorPosition.value = { top: rect.bottom + 4, left: rect.left, maxHeight: `${below}px` };
+  }
 };
 
 const closeSlotSelector = () => {
@@ -2403,7 +2417,7 @@ onUnmounted(() => {
   border-radius: 6px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   min-width: 200px;
-  max-height: 300px;
+  max-height: 50vh;
   display: flex;
   flex-direction: column;
   z-index: 99999;
