@@ -30,4 +30,8 @@ public enum NcSenderUsbKind
     SerialBridge = 7,
     NcRapidChange = 8,   // 0x303A / 0x8216  ncRapidChangeAir (wireless RapidChange ATC magazine)
     Xio = 6,             // 0x303A / 0x8215  Wireless I/O; enumerates as 0x1001, found by iProduct
+    // ncZeroAir (wireless touch plate). The nc3DAir firmware on another board, but its own
+    // kind: the NcProbe router only claims a 3D probe, so sharing NcProbe left this port
+    // opened and closed every 4 s with no owner. Found by iProduct.
+    NcZeroAir = 9,
 }

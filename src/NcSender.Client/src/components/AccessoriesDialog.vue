@@ -12,7 +12,9 @@
           <div v-for="n in 5" :key="n" class="acc-skel-row"><span class="acc-skel-bar"></span></div>
         </nav>
         <nav class="acc-nav" v-else>
-          <button v-for="a in rows" :key="a.id" type="button" class="acc-nav-btn"
+          <template v-for="a in navRows" :key="a.id">
+          <div v-if="a.divider" class="acc-nav-divider" role="separator"></div>
+          <button type="button" class="acc-nav-btn"
                   :class="{ active: selectedId === a.id }" :disabled="busy" @click="selectedId = a.id">
             <span class="dot" :class="dotClass(a)"></span>
             <span class="acc-nav-label">{{ a.name }}</span>
@@ -24,20 +26,8 @@
             <span v-else-if="a.connected && a.licensed === false" class="acc-pill acc-pill--warn">!</span>
             <span v-else-if="a.updateAvailable" class="acc-pill acc-pill--accent">↑</span>
           </button>
+          </template>
         </nav>
-        <div class="acc-sidebar-actions">
-          <button class="acc-pair-btn" v-if="!pairing" :disabled="!dongleReady || busy"
-                  :title="dongleReady ? `Open a ${PAIR_WINDOW_SECONDS}s pairing window`
-                                      : 'Requires an activated Wireless USB'"
-                  @click="pairDevice">
-            <span class="acc-pair-plus" aria-hidden="true">+</span> Pair Device
-          </button>
-          <button class="acc-pair-btn acc-pair-btn--live" v-else @click="cancelPairing"
-                  title="Cancel pairing">
-            <span class="acc-pair-count">Pairing… {{ pairSecondsLeft }}s</span>
-            <span class="acc-pair-cancel">click to cancel</span>
-          </button>
-        </div>
         <!-- Close lives in the sidebar footer, matching Settings — it is the
              same kind of action in the same kind of dialog, so it belongs in
              the same place and wears the same weight. -->
@@ -94,7 +84,7 @@
           <p class="acc-panel-sub">{{ ui.checking }}</p>
         </div>
         <div class="acc-hero" v-else-if="selected">
-          <div v-if="selected.connected && selected.batteryPercent != null && selected.batteryState !== 'usb'"
+          <div v-if="!roomy && selected.connected && selected.batteryPercent != null && selected.batteryState !== 'usb'"
                class="acc-bring" :class="{ 'acc-bring--low': selected.batteryLow }">
             <svg viewBox="0 0 68 68" role="img" :aria-label="batteryText(selected)">
               <circle class="acc-bring-track" cx="34" cy="34" r="29" />
@@ -106,14 +96,13 @@
           <div class="acc-hero-text">
             <h2 class="acc-panel-title">
               {{ selected.name }}
-              <sup v-if="selected.availability" class="acc-avail-inline">{{ selected.availability }}</sup>
             </h2>
             <div class="acc-chips">
               <span class="acc-chip" :class="statusClass">{{ statusText }}</span>
               <span v-if="selected.connected" class="acc-chip">{{ transportLabel(selected) }}</span>
-              <span v-if="selected.connected && selected.batteryState" class="acc-chip"
+              <span v-if="!roomy && selected.connected && selected.batteryState" class="acc-chip"
                     :class="{ 'acc-chip--low': selected.batteryLow }">{{ batteryText(selected) }}</span>
-              <span v-if="selected.currentVersion" class="acc-chip">{{ ui.firmwareChip(selected.currentVersion) }}</span>
+              <span v-if="!roomy && selected.currentVersion" class="acc-chip">{{ ui.firmwareChip(selected.currentVersion) }}</span>
             </div>
           </div>
           <button v-if="selected.connected"
@@ -139,9 +128,72 @@
           <section class="acc-card"><div class="acc-skel-bar acc-skel-bar--wide"></div></section>
         </div>
 
-        <div class="acc-panel" v-else-if="selected">
+        <div class="acc-panel" :class="{ 'acc-panel--roomy': roomy }" v-else-if="selected">
+          <!-- A device with little to set leads with its vitals in large
+               tiles, so the page is filled instead of half empty. -->
+          <div class="acc-tiles" v-if="roomy">
+            <div class="acc-tile acc-tile--battery" :class="{ 'acc-tile--low': selected.batteryLow }"
+                 v-if="selected.connected && selected.batteryPercent != null && selected.batteryState !== 'usb'">
+              <div class="acc-bring acc-bring--tile" :class="{ 'acc-bring--low': selected.batteryLow }">
+                <svg viewBox="0 0 68 68" aria-hidden="true">
+                  <circle class="acc-bring-track" cx="34" cy="34" r="29" />
+                  <circle class="acc-bring-arc" cx="34" cy="34" r="29"
+                          :style="{ strokeDashoffset: String(182.2 * (1 - (selected.batteryPercent ?? 0) / 100)) }" />
+                </svg>
+                <span class="acc-bring-text">{{ selected.batteryPercent }}%</span>
+              </div>
+              <div class="acc-tile-text">
+                <span class="acc-tile-label">{{ ui.battery }}</span>
+                <span class="acc-tile-value">{{ ((selected.batteryMv ?? 0) / 1000).toFixed(2) }} V</span>
+                <span class="acc-tile-sub">{{ batteryStateText(selected) }}</span>
+              </div>
+            </div>
+            <div class="acc-tile" :class="'acc-tile--' + statusClass">
+              <span class="acc-tile-label">{{ ui.connection }}</span>
+              <span class="acc-tile-value">{{ statusText }}</span>
+              <span class="acc-tile-sub">{{ selected.connected ? transportLabel(selected) : '—' }}</span>
+            </div>
+            <div class="acc-tile">
+              <span class="acc-tile-label">{{ ui.firmware }}</span>
+              <span class="acc-tile-value">{{ selected.currentVersion ? 'v' + selected.currentVersion : '—' }}</span>
+              <span class="acc-tile-sub" :class="{ 'acc-tile-sub--accent': selected.updateAvailable }">
+                {{ selected.latestVersion ? ui.latest + ' v' + selected.latestVersion : '—' }}
+              </span>
+            </div>
+          </div>
           <!-- The scroller holds one block that flows into two columns. -->
-          <div class="acc-cols" :class="{ 'acc-cols--split': selected.id === 'ncrapidchange' && selected.connected }">
+          <div class="acc-cols" :class="{ 'acc-cols--split': !roomy, 'acc-cols--roomy': roomy }">
+
+          <!-- The radio's own page owns pairing: the button that opens the
+               window, and everything already paired to it. -->
+          <section class="acc-card" v-if="isDongle(selected.id) && selected.connected">
+            <div class="acc-card-header">
+              <h3 class="acc-card-title">{{ ui.pairedDevices }}</h3>
+                <button class="acc-pair-btn acc-pair-btn--inline" v-if="!pairing" :disabled="!dongleReady || busy"
+                        :title="dongleReady ? `Open a ${PAIR_WINDOW_SECONDS}s pairing window`
+                                            : 'Requires an activated Wireless USB'"
+                        @click="pairDevice">
+                  <span class="acc-pair-plus" aria-hidden="true">+</span> Pair Device
+                </button>
+                <button class="acc-pair-btn acc-pair-btn--inline acc-pair-btn--live" v-else @click="cancelPairing"
+                        title="Cancel pairing">
+                  <span class="acc-pair-count">Pairing… {{ pairSecondsLeft }}s</span>
+                  <span class="acc-pair-cancel">click to cancel</span>
+                </button>
+            </div>
+            <ul class="acc-paired" v-if="pairedRows.length">
+              <li v-for="p in pairedRows" :key="p.id">
+                <span class="dot" :class="{ 'dot--on': p.connected }"></span>
+                <span class="acc-paired-name">{{ p.name }}</span>
+                <span class="acc-paired-state">{{ p.connected ? ui.connected : ui.offline }}</span>
+                <button class="btn btn--danger-ghost" :disabled="pairing || busy || unpairing === p.id"
+                        @click="unpairTarget = p.id">
+                  {{ unpairing === p.id ? ui.unpairing : ui.unpair }}
+                </button>
+              </li>
+            </ul>
+            <p v-else class="acc-note acc-note--flush">{{ ui.noPaired }}</p>
+          </section>
 
           <!-- Wireless probes: use or ignore it on the receiver's probe output.
                A probe that loses its link while touched holds the input
@@ -200,8 +252,9 @@
           <RapidChangePanel v-if="selected.id === 'ncrapidchange'" :connected="selected.connected"
                             :labels="rapidChangeLabels" />
 
-          <!-- Firmware -->
-          <section class="acc-card">
+          <!-- Firmware. In the roomy layout the tile carries the versions, so
+               the card stays only when it has something to say. -->
+          <section class="acc-card" v-if="!roomy || selected.updateCheckError">
             <div class="acc-card-header">
               <h3 class="acc-card-title">Firmware</h3>
             </div>
@@ -304,22 +357,6 @@
             </div>
           </section>
 
-          <!-- Get one. Shown for every accessory we actually sell, whether or
-               not one is already attached — people buy a second pendant. On the
-               kiosk the global link interceptor turns this into a scannable QR
-               rather than opening a window nobody can close. -->
-          <section class="acc-card" v-if="storeUrl">
-            <div class="acc-card-header">
-              <h3 class="acc-card-title">Get one</h3>
-              <a class="btn btn--primary" :href="storeUrl"
-                 target="_blank" rel="noopener noreferrer">Get One</a>
-            </div>
-            <p class="acc-note">
-              {{ isKiosk
-                 ? 'Scan the code with your phone to open the store page.'
-                 : 'Opens the ncSender store in your browser.' }}
-            </p>
-          </section>
           </div>
         </div>
         </template>
@@ -355,25 +392,11 @@ import ToggleSwitch from './ToggleSwitch.vue';
 import RapidChangePanel from './RapidChangePanel.vue';
 import { getApiBaseUrl } from '../lib/api-base';
 import { api } from '../lib/api.js';
-import { useKioskDetection } from '../composables/useKioskDetection';
 
 defineEmits(['close']);
 const baseUrl = getApiBaseUrl();
 
-// Where to buy each accessory. Presentation only, so it lives here rather than
-// in the server catalogue. The AutoDustBoot is a search rather than a product
-// page on purpose: it ships in machine-specific variants (Alt-Mill, Onefinity,
-// Creator Kit) and picking one would be wrong for most readers. The ncProbe is
-// absent because it is not sold yet — no entry means no button.
-const STORE_URLS: Record<string, string> = {
-  'wireless-usb': 'https://franciscreation.com/p/ncsender-wireless-usb',
-  pendant: 'https://franciscreation.com/p/ncsender-pendant-usb-or-optional-wireless',
-  autodustboot: 'https://franciscreation.com/search?q=autodustboot',
-  rgbled: 'https://franciscreation.com/p/ncsender-rgb-led-controller-pre-order',
-};
 
-const { isKiosk } = useKioskDetection();
-const storeUrl = computed(() => (selected.value ? STORE_URLS[selected.value.id] ?? null : null));
 
 
 
@@ -441,7 +464,26 @@ const rows = computed(() => {
     }));
 });
 
+// The sidebar leads with what this shop has (connected or paired), then a
+// divider, then the rest of the catalogue. Not every customer owns every
+// accessory. Each group keeps catalogue order.
+const navRows = computed(() => {
+  const have = rows.value.filter(a => a.connected || a.paired);
+  const rest = rows.value.filter(a => !(a.connected || a.paired));
+  return [...have, ...rest].map((a, i) => ({ ...a, divider: have.length > 0 && rest.length > 0 && i === have.length }));
+});
+
 const selected = computed(() => rows.value.find(a => a.id === selectedId.value) ?? rows.value[0]);
+
+// Open on something the shop has, not on the first catalogue entry.
+let pickedFirst = false;
+watch(navRows, (list) => {
+  if (pickedFirst || !list.length) return;
+  pickedFirst = true;
+  const first = list[0];
+  const current = list.find(a => a.id === selectedId.value);
+  if ((first.connected || first.paired) && !(current && (current.connected || current.paired))) selectedId.value = first.id;
+});
 
 // Activation state belongs to one device. Carrying a half-typed Installation ID
 // or another device's error across a selection change is just confusing.
@@ -459,6 +501,11 @@ const subtitle = computed(() => {
   if (a.updateAvailable) return `Firmware v${a.latestVersion} is available.`;
   return 'Connected and up to date.';
 });
+
+// The RapidChangeATC Air fills the page with its own settings once it is
+// connected; every other page is short, so it gets a row of large tiles and
+// cards that share the remaining height.
+const roomy = computed(() => !(selected.value?.id === 'ncrapidchange' && selected.value.connected));
 
 const statusText = computed(() => {
   const a = selected.value;
@@ -503,6 +550,14 @@ function shortId(id: string) {
 // all contend for the same radio and the same dongle, and starting one mid
 // transfer is how a good push turns into a failed one.
 const busy = computed(() => Object.keys(flashing).length > 0);
+
+// What the radio has paired, for its own page. Taken from the rows so it
+// agrees with each device's own page: the pendant is not in the radio's
+// device list (its link is untagged), but it is paired when it is reached
+// over the radio.
+const pairedRows = computed(() => rows.value
+  .filter(a => !isDongle(a.id) && a.paired)
+  .map(a => ({ id: a.id, name: a.name, connected: a.connected })));
 
 const dongleReady = computed(() => {
   const d = accessories.value.find(a => isDongle(a.id) && a.connected);
@@ -584,9 +639,17 @@ const rapidChangeLabels: Record<string, string> = {
   decrease: 'Decrease', increase: 'Increase',
 };
 
+// The battery tile shows the level and volts itself; this is only the state.
+function batteryStateText(a: Accessory) {
+  return a.batteryState === 'charging' ? ui.charging : a.batteryState === 'full' ? ui.full : a.batteryLow ? ui.low : '';
+}
+
 // Text for the dashboard markup this dialog shares with Pro.
 const ui = {
   title: 'Accessories', checking: 'Checking connected accessories…',
+  battery: 'Battery', connection: 'Connection',
+  pairedDevices: 'Paired devices', noPaired: 'Nothing is paired yet. Press Pair Device, then put the accessory into pairing mode.',
+  connected: 'Connected', offline: 'Offline', firmware: 'Firmware', latest: 'Latest', charging: 'Charging', full: 'Full', low: 'Low',
   update: 'Update', upToDateHoldHint: 'Up to date — press and hold to flash a local .bin',
   installVersion: (version: string) => `Install v${version}`,
   updateTo: (version: string) => `Update to v${version}`,
@@ -1034,6 +1097,7 @@ onUnmounted(() => {
 .acc-title { font-size: 1.05rem; font-weight: 600; color: var(--color-text-primary); }
 
 .acc-nav { display: flex; flex-direction: column; gap: 6px; }
+.acc-nav-divider { height: 1px; margin: 8px 4px; background: var(--color-border); flex: none; }
 
 /* A shape to look at while the first query runs. The list is queried live
    from the devices, so the first call is not instant — showing the layout
@@ -1060,7 +1124,10 @@ onUnmounted(() => {
     color-mix(in srgb, var(--color-accent) 8%, transparent) 100%);
   color: var(--color-text-primary);
 }
-.acc-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Weight is set on the label itself, as the Settings tabs do: the button's
+   own weight does not reach it. */
+.acc-nav-label { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-nav-btn.active .acc-nav-label { font-weight: 600; }
 
 /* Lifted out of the flow and floated over the row's top-right corner.
    In-flow it competed with the name for width and truncated it —
@@ -1079,7 +1146,6 @@ onUnmounted(() => {
 .acc-pill--accent { background: color-mix(in srgb, var(--color-accent) 20%, transparent); color: var(--color-accent); }
 .acc-pill--busy   { background: var(--color-surface-raised); color: var(--color-text-secondary); }
 
-.acc-sidebar-actions { margin-top: auto; padding-top: 14px; }
 
 /* Accent-outlined rather than the flat ghost it was: this is the only action
    in the sidebar and it was reading as disabled text. */
@@ -1099,6 +1165,11 @@ onUnmounted(() => {
 }
 .acc-pair-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .acc-pair-plus { font-size: 1rem; line-height: 1; }
+.acc-pair-btn--inline { width: auto; min-height: 44px; padding: 9px 18px; flex-shrink: 0; }
+.acc-paired { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.acc-paired li { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; border-top: 1px solid var(--color-border); }
+.acc-paired-name { flex: 1; min-width: 0; font-size: 1.05rem; font-weight: 600; color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-paired-state { font-size: 0.92rem; color: var(--color-text-secondary); white-space: nowrap; }
 
 /* While the window is open the button becomes the countdown, and reveals
    Cancel on hover — one control, two jobs, no second button to hunt for. */
@@ -1117,7 +1188,7 @@ onUnmounted(() => {
 }
 
 .acc-sidebar-footer {
-  padding-top: 14px; margin-top: 12px;
+  padding-top: 14px; margin-top: auto;
   border-top: 1px solid var(--color-border);
   display: flex; justify-content: center;
 }
@@ -1143,15 +1214,6 @@ onUnmounted(() => {
   padding: 16px 20px; border-bottom: 1px solid var(--color-border);
 }
 .acc-panel-title { font-size: 1.05rem; font-weight: 700; color: var(--color-text-primary); margin: 0; }
-/* The heading has room to spare, so here it can stay in the flow. */
-.acc-avail-inline {
-  display: inline-flex; align-items: center; justify-content: center;
-  height: 14px; padding: 0 7px; border-radius: 7px;
-  margin-left: 6px; transform: translateY(-4px);
-  background: #e67e22; color: #14141f;
-  font-size: 0.5rem; font-weight: 800; letter-spacing: 0.04em;
-  text-transform: uppercase; line-height: 1; vertical-align: middle;
-}
 .acc-panel-sub { font-size: 0.85rem; color: var(--color-text-secondary); margin: 0; }
 
 .acc-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 18px 22px 8px; }
@@ -1169,6 +1231,49 @@ onUnmounted(() => {
   .acc-cols--split:has(.rc-card--tall) { display: block; }
 }
 .acc-copy .acc-value--mono { white-space: nowrap; }
+
+/* Roomy layout, for a device with little to set: a row of large tiles, then
+   the cards in a two-column grid that shares the remaining height. */
+.acc-panel--roomy { display: flex; flex-direction: column; gap: 16px; padding-bottom: 18px; }
+.acc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; flex: none; }
+.acc-tile {
+  display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; min-height: 116px;
+  padding: 18px 20px; border: 1px solid var(--color-border); border-radius: var(--radius-medium, 8px);
+  background: var(--color-surface);
+}
+.acc-tile--battery { flex-direction: row; align-items: center; justify-content: flex-start; gap: 18px; }
+.acc-tile-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.acc-tile-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--color-text-secondary); }
+.acc-tile-value { font-size: 1.7rem; font-weight: 700; line-height: 1.15; color: var(--color-text-primary); }
+.acc-tile-sub { font-size: 0.92rem; color: var(--color-text-secondary); min-height: 1.2em; }
+.acc-tile-label, .acc-tile-value, .acc-tile-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acc-tile-sub--accent { color: var(--color-accent); font-weight: 600; }
+.acc-tile--acc-status--ok .acc-tile-value { color: #3ecf8e; }
+.acc-tile--acc-status--off .acc-tile-value { color: var(--color-text-secondary); }
+.acc-bring--tile { width: 96px; height: 96px; }
+/* Sized for "100%", the widest it gets, to stay inside the ring. */
+.acc-bring--tile .acc-bring-text { font-size: 1.05rem; letter-spacing: -0.01em; }
+.acc-cols--roomy {
+  column-count: auto; flex: none; display: grid; gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 300px); align-content: start;
+}
+.acc-cols--roomy > :deep(*) { margin: 0; }
+.acc-cols--roomy > :deep(*:last-child:nth-child(odd)) { grid-column: 1 / -1; }
+.acc-cols--roomy :deep(.acc-card) { padding: 22px; }
+.acc-cols--roomy :deep(.acc-card-title) { font-size: 1.25rem; }
+.acc-cols--roomy .acc-card-header { margin-bottom: 16px; }
+.acc-cols--roomy .acc-note { font-size: 1rem; line-height: 1.5; }
+.acc-cols--roomy .acc-toggle-row { padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-medium, 8px); }
+.acc-cols--roomy .acc-toggle-label { font-size: 1.15rem; font-weight: 600; }
+.acc-cols--roomy .acc-value { font-size: 1.15rem; }
+.acc-cols--roomy .acc-field label { font-size: 0.78rem; }
+.acc-cols--roomy .acc-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.acc-cols--roomy .acc-copy { flex-wrap: wrap; max-width: 100%; }
+.acc-cols--roomy .acc-value--mono { font-size: 1rem; }
+.acc-cols--roomy .acc-inputs { font-size: 1.05rem; }
+@media (max-width: 900px) {
+  .acc-cols--roomy { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
+}
 
 .acc-card {
   background: var(--color-surface); border: 1px solid var(--color-border);
@@ -1324,7 +1429,8 @@ onUnmounted(() => {
 .btn:disabled { opacity: 0.55; cursor: default; }
 .btn--primary { background: var(--color-accent); color: #fff; }
 .btn--ghost { background: transparent; border-color: rgba(128,128,128,0.35); color: inherit; }
-.btn--danger-ghost { background: transparent; border-color: rgba(220,53,69,0.5); color: #dc3545; }
+.btn--danger-ghost { background: #dc3545; border-color: #dc3545; color: #fff; }
+.btn--danger-ghost:hover:not(:disabled) { background: #c42f3e; border-color: #c42f3e; }
 .text-input {
   width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px;
   font-size: 0.9rem; letter-spacing: 0.02em;

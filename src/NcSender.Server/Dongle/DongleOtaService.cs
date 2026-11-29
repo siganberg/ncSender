@@ -308,7 +308,8 @@ public sealed class DongleOtaService : IDisposable
     // else simply falls through to the dongle.
     private static NcSenderUsbKind KindFor(string deviceName) => deviceName.ToLowerInvariant() switch
     {
-        "nc3dair" or "ncprobe" or "nczeroair" => NcSenderUsbKind.NcProbe,
+        "nc3dair" or "ncprobe" => NcSenderUsbKind.NcProbe,
+            "nczeroair"    => NcSenderUsbKind.NcZeroAir,
         "autodustboot" => NcSenderUsbKind.AutoDustBoot,
         // RGB is wireless-only for now: the C3 build exposes no wired OTA path,
         // so there is no cable dialect to prefer. Revisit if it gains one.

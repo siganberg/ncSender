@@ -18,6 +18,11 @@ public sealed class UsbAccessoryLink : IHostedService, IDisposable
             ["xio"] = NcSenderUsbKind.Xio,
             // ncRapidChangeAir: answers untagged on its cable, like the rest.
             ["ncrapidchange"] = NcSenderUsbKind.NcRapidChange,
+            // ncZeroAir: answers $ID:nczeroair, which the NcProbe router does not
+            // claim. It used to be polled anyway: opened, asked, closed, every 4 s.
+            // On Windows that open/close pattern rebooted the plate into its USB
+            // bootloader (2026-11-28). Held open here like the other accessories.
+            ["nczeroair"] = NcSenderUsbKind.NcZeroAir,
         };
 
     private sealed class Link

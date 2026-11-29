@@ -148,7 +148,12 @@ public sealed class AccessoryService
                                                 StringComparison.OrdinalIgnoreCase);
                 info.Transport = pendantStatus.ActiveConnectionType == "espnow" ? "wireless" : "usb";
                 info.CurrentVersion = dev?.Version ?? "";
-                info.Licensed = dev?.Licensed;
+                // Licensed is false until the pendant's metadata arrives, which over
+                // the radio can take a while or be lost. Without a version or a
+                // device ID nothing has been reported yet, so the answer is
+                // "unknown", not "not activated".
+                var reported = !string.IsNullOrEmpty(dev?.Version) || !string.IsNullOrEmpty(dev?.DeviceId);
+                info.Licensed = reported ? dev?.Licensed : null;
                 info.DeviceId = dev?.DeviceId ?? "";
                 if (info.Connected) ApplyPendantBattery(info, pendantStatus);
                 // Two boards, two images: a pibot (ESP32) and an ncsender
@@ -442,7 +447,8 @@ public sealed class AccessoryService
     {
         var kind = peerName.ToLowerInvariant() switch
         {
-            "nc3dair" or "ncprobe" or "nczeroair" => NcSenderUsbKind.NcProbe,
+            "nc3dair" or "ncprobe" => NcSenderUsbKind.NcProbe,
+            "nczeroair"    => NcSenderUsbKind.NcZeroAir,
             "autodustboot" => NcSenderUsbKind.AutoDustBoot,
             "pendant"      => NcSenderUsbKind.Pendant,
             "xio"          => NcSenderUsbKind.Xio,
