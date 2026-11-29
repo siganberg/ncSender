@@ -162,6 +162,22 @@ public static class AccessoryEndpoints
                 : Results.Ok(state);
         });
 
+        app.MapPost("/api/accessories/{id}/input-pullup",
+            async (string id, AccessoryInputPullUpRequest req, AccessoryService svc) =>
+        {
+            if (!string.Equals(id, AccessoryCatalog.WirelessReceiverId, StringComparison.OrdinalIgnoreCase))
+                return Results.NotFound(new ApiError($"'{id}' has no pull-up setting"));
+            try
+            {
+                await svc.SetInputPullUpAsync(req.Input, req.PullUp);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new ApiError(ex.Message));
+            }
+            return Results.Ok();
+        });
+
         app.MapPost("/api/accessories/{id}/input-invert",
             async (string id, AccessoryInputInvertRequest req, AccessoryService svc) =>
         {

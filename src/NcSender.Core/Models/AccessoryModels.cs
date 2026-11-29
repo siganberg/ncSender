@@ -82,4 +82,6 @@ public class AccessoryInfo
     public bool? ProbeIgnored { get; set; }
     /// <summary>Wireless Receiver wired inputs 1 and 2: inverted or not. Null when the receiver is not cabled or its firmware predates INV=.</summary>
     public List<bool>? InputInverted { get; set; }
+    /// <summary>Wireless Receiver wired inputs 1 and 2: internal pull-up on or off, for sensors that only pull to ground. Null when the receiver is not cabled or its firmware predates PU=.</summary>
+    public List<bool>? InputPullUp { get; set; }
 }

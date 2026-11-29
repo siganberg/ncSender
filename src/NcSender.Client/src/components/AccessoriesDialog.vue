@@ -221,21 +221,25 @@
             <div class="acc-card-header">
               <h3 class="acc-card-title">{{ hostInputs ? 'Inputs' : 'Wired inputs' }}</h3>
             </div>
-            <table class="acc-inputs">
+            <table :class="['acc-inputs', { 'acc-inputs--pu': selected.inputPullUp != null }]">
               <thead>
-                <tr><th>{{ 'Input' }}</th><th>{{ 'State' }}</th><th>{{ 'Invert' }}</th></tr>
+                <tr><th>{{ 'Input' }}</th><th>{{ 'State' }}</th><th v-if="selected.inputPullUp != null">{{ 'Pull-up' }}</th><th>{{ 'Invert' }}</th></tr>
               </thead>
               <tbody>
                 <tr v-for="n in selected.inputInverted.length" :key="n">
                   <td>
                     <span class="acc-input-name">Input {{ n }}</span>
-                    <span class="acc-input-sub">{{ hostInputs ? 'IN' + n : (n === 1 ? 'J2' : 'J3') }}</span>
+                    <span v-if="hostInputs" class="acc-input-sub">IN{{ n }}</span>
                   </td>
                   <td>
                     <span class="acc-input-state">
                       <span :class="['acc-led', { 'acc-led--active': inputTriggered?.[n - 1] }]"></span>
                       {{ inputTriggered?.[n - 1] ? 'Triggered' : 'Idle' }}
                     </span>
+                  </td>
+                  <td v-if="selected.inputPullUp != null">
+                    <ToggleSwitch :model-value="selected.inputPullUp[n - 1]" :disabled="invertSaving"
+                                  @update:model-value="(v: boolean) => setInputPullUp(selected!, n, v)" />
                   </td>
                   <td>
                     <ToggleSwitch :model-value="selected.inputInverted[n - 1]" :disabled="invertSaving"
@@ -246,6 +250,7 @@
             </table>
             <p v-if="hostInputs" class="acc-note">{{ "Invert an input whose sensor reads triggered while idle. This changes how ncSender reads the input everywhere, including the tool changer's sensor checks." }}</p>
             <p v-else class="acc-note">{{ 'Combined (OR) with the probes on the controller pin the receiver is wired to (Probe or Toolsetter). Invert an input whose sensor reads triggered while idle.' }}</p>
+            <p v-if="selected.inputPullUp != null" class="acc-note">{{ 'Turn on Pull-up for a sensor that only pulls its signal to ground (NPN, open collector).' }}</p>
             <p v-if="invertError" class="msg msg--error">{{ invertError }}</p>
           </section>
 
@@ -413,6 +418,7 @@ interface Accessory {
   batteryPercent?: number | null; batteryMv?: number | null; batteryLow?: boolean;
   probeIgnored?: boolean | null;
   inputInverted?: boolean[] | null;
+  inputPullUp?: boolean[] | null;
 }
 
 const loading = ref(true);
@@ -751,6 +757,29 @@ async function setInputInverted(a: Accessory, input: number, inverted: boolean) 
   }
 }
 
+// Receiver wired inputs: internal pull-up, for sensors that only pull to ground.
+async function setInputPullUp(a: Accessory, input: number, pullUp: boolean) {
+  invertSaving.value = true;
+  invertError.value = '';
+  try {
+    const res = await fetch(`${baseUrl}/api/accessories/${a.id}/input-pullup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input, pullUp }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error(body?.error || body?.message || `HTTP ${res.status}`);
+    }
+    const row = accessories.value.find(x => x.id === a.id);
+    if (row?.inputPullUp) row.inputPullUp[input - 1] = pullUp;
+  } catch (e: any) {
+    invertError.value = e?.message ?? String(e);
+  } finally {
+    invertSaving.value = false;
+  }
+}
+
 // Receiver wired inputs: live state while the receiver page is open, so a
 // sensor can be tested from here. Polled because the receiver only reports it
 // when asked.
@@ -764,7 +793,7 @@ async function pollInputs() {
     if (!res.ok) { inputTriggered.value = null; return; }
     const st = await res.json();
     inputTriggered.value = st.triggered;
-    if (!invertSaving.value) row.inputInverted = st.inverted;
+    if (!invertSaving.value) { row.inputInverted = st.inverted; if (st.pullUp) row.inputPullUp = st.pullUp; }
   } catch { /* next tick retries */ }
 }
 function stopInputsPoll() {
@@ -1316,15 +1345,18 @@ onUnmounted(() => {
 .acc-toggle-sub { font-size: 0.85rem; color: var(--color-text-secondary); }
 .acc-inputs { width: 100%; border-collapse: collapse; table-layout: fixed; }
 /* Fixed columns: "Idle" -> "Triggered" must not reflow the row. */
-.acc-inputs th:nth-child(2), .acc-inputs td:nth-child(2) { width: 9.5rem; }
-.acc-inputs th:last-child, .acc-inputs td:last-child { width: 5rem; }
+.acc-inputs th:nth-child(2), .acc-inputs td:nth-child(2) { width: 7.5rem; }
+.acc-inputs th:last-child, .acc-inputs td:last-child { width: 4.75rem; }
 .acc-inputs th { text-align: left; padding: 0 0 8px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.02em; color: var(--color-text-secondary); text-transform: uppercase; }
 .acc-inputs td { padding: 12px 0; border-top: 1px solid var(--color-border); vertical-align: middle; }
 .acc-inputs th:last-child, .acc-inputs td:last-child { text-align: right; white-space: nowrap; }
 .acc-inputs td:last-child > * { display: inline-flex; }
-.acc-input-name { font-size: 0.95rem; font-weight: 500; color: var(--color-text-primary); }
-.acc-input-sub { font-size: 0.8rem; color: var(--color-text-secondary); margin-left: 4px; }
-.acc-input-state { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--color-text-primary); }
+.acc-inputs--pu th:nth-child(3), .acc-inputs--pu td:nth-child(3) { width: 4.75rem; text-align: right; white-space: nowrap; }
+.acc-inputs--pu td:nth-child(3) > * { display: inline-flex; }
+/* Name over its connector label, so a narrow card never wraps one row and not the other. */
+.acc-input-name { display: block; font-size: 0.95rem; font-weight: 500; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acc-input-sub { display: block; font-size: 0.8rem; color: var(--color-text-secondary); white-space: nowrap; }
+.acc-input-state { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--color-text-primary); }
 /* Same LED as the toolbar Pins panel: green idle, pulsing red triggered. */
 .acc-led { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; background: #28a745; box-shadow: 0 0 8px rgba(40, 167, 69, 0.8), 0 0 16px rgba(40, 167, 69, 0.4); }
 .acc-led--active { background: #dc3545; box-shadow: 0 0 10px rgba(220, 53, 69, 0.9), 0 0 20px rgba(220, 53, 69, 0.5); animation: acc-led-pulse 1.5s ease-in-out infinite; }

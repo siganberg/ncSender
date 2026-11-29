@@ -100,6 +100,9 @@ public sealed class AccessoryService
         var tasks = AccessoryCatalog.All.Select(def => BuildAsync(
             def, peers, dongleLicence, pendantStatus, ignored, inverted, checkUpdates, ct));
         var built = await Task.WhenAll(tasks).ConfigureAwait(false);
+        var pullUp = ParseInputMask(wire, "PU=");
+        foreach (var a in built)
+            if (a.Id == AccessoryCatalog.WirelessReceiverId && a.InputInverted is not null) a.InputPullUp = pullUp;
         // Catalogue order, not completion order.
         return built.ToList();
     }
@@ -244,13 +247,16 @@ public sealed class AccessoryService
 
     // "… IN=00 INV=1,2" -> [true, true]. Null when the reply has no INV=
     // (the Wireless USB, the Super Mini receiver, or older receiver firmware).
-    private static List<bool>? ParseInputInvert(string? reply)
+    private static List<bool>? ParseInputInvert(string? reply) => ParseInputMask(reply, "INV=");
+
+    // Same shape for PU= (internal pull-up per input); null on firmware without it.
+    private static List<bool>? ParseInputMask(string? reply, string key)
     {
         if (reply is null) return null;
         foreach (var field in reply.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (!field.StartsWith("INV=", StringComparison.Ordinal)) continue;
-            var words = field["INV=".Length..].Split(',', StringSplitOptions.RemoveEmptyEntries);
+            if (!field.StartsWith(key, StringComparison.Ordinal)) continue;
+            var words = field[key.Length..].Split(',', StringSplitOptions.RemoveEmptyEntries);
             return [words.Contains("1"), words.Contains("2")];
         }
         return null;
@@ -314,7 +320,30 @@ public sealed class AccessoryService
         foreach (var field in reply!.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             if (field.StartsWith("IN=", StringComparison.Ordinal) && field.Length >= 5)
                 trig = [field[3] == '1', field[4] == '1'];
-        return new AccessoryInputsState(inv, trig);
+        return new AccessoryInputsState(inv, trig, ParseInputMask(reply, "PU="));
+    }
+
+    /// <summary>
+    /// Turn the internal pull-up of one of the Wireless Receiver's two wired
+    /// inputs (1 or 2) on or off, for a sensor that only pulls to ground (NPN).
+    /// Takes effect at once and is kept on the receiver. Throws when it cannot be done.
+    /// </summary>
+    public async Task SetInputPullUpAsync(int input, bool pullUp)
+    {
+        if (input is not (1 or 2)) throw new InvalidOperationException("Input must be 1 or 2");
+        var cur = ParseInputMask(await ReadWireAsync().ConfigureAwait(false), "PU=")
+            ?? throw new InvalidOperationException("The Wireless Receiver is not connected, or its firmware is too old for the pull-up setting. Update it from Accessories.");
+        cur[input - 1] = pullUp;
+        var words = new List<string>();
+        if (cur[0]) words.Add("1");
+        if (cur[1]) words.Add("2");
+        var value = words.Count == 0 ? "NONE" : string.Join(",", words);
+        var reply = await _pendant.QueryDongleLineAsync($"$WIRE PU={value}",
+            l => l.StartsWith("$WIRE:", StringComparison.Ordinal), 2000).ConfigureAwait(false);
+        var now = ParseInputMask(reply, "PU=");
+        if (now is null || now[input - 1] != pullUp)
+            throw new InvalidOperationException($"The Wireless Receiver did not accept the change: {reply ?? "no answer"}");
+        _logger.LogInformation("Wireless Receiver input {Input} pull-up {State}", input, pullUp ? "on" : "off");
     }
 
     /// <summary>
