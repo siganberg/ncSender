@@ -71,7 +71,7 @@
     <template v-else>
       <div class="cs__grid3">
         <label class="cs__field">
-          <span class="cs__field-label">IP address</span>
+          <span class="cs__field-label">IP address or name</span>
           <input class="cs__input" v-model.trim="conn.ip" placeholder="192.168.5.1" />
         </label>
         <label class="cs__field">
@@ -101,6 +101,7 @@
 </template>
 
 <script setup lang="ts">
+import { isHostAddress } from '../lib/host-address';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '@/lib/api.js';
 import { settingsStore } from '@/lib/settings-store.js';
@@ -123,7 +124,7 @@ const saving = ref(false);
 const error = ref('');
 const valid = computed(() => conn.type === 'usb'
   ? conn.baudRate > 0
-  : /^(\d{1,3}\.){3}\d{1,3}$/.test(conn.ip) && conn.port >= 1 && conn.port <= 65535);
+  : isHostAddress(conn.ip) && conn.port >= 1 && conn.port <= 65535);
 
 // What the app is actually using right now (auto-detect writes the port it
 // found back into settings, so this shows the real device).
