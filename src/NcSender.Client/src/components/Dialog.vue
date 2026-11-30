@@ -83,6 +83,14 @@ let sharedListenerBound = ((window as any).__ncDialogEscBound as boolean) || fal
 if (!sharedListenerBound) {
   window.addEventListener('keydown', (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
+    // ESC in a search box with text clears it first; the next ESC closes.
+    const target = e.target;
+    if (target instanceof HTMLInputElement && target.type === 'search' && target.value) {
+      e.preventDefault();
+      target.value = '';
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
     const top = escapeHandlers[escapeHandlers.length - 1];
     if (top) top();
   });

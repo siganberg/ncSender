@@ -75,7 +75,8 @@
       <div class="pm-filters">
         <input
           v-model="search"
-          type="text"
+          type="search"
+          v-autofocus-search
           class="url-input pm-search"
           placeholder="Search plugins..."
         />
@@ -500,6 +501,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { vAutofocusSearch } from '@/lib/autofocus-search';
 import Dialog from '@/components/Dialog.vue';
 import ConfirmPanel from '@/components/ConfirmPanel.vue';
 import ToggleSwitch from '@/components/ToggleSwitch.vue';

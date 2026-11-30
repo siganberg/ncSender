@@ -263,7 +263,7 @@
           <div class="find-replace-container">
             <div class="find-row">
               <input
-                type="text"
+                type="search"
                 v-model="findQuery"
                 placeholder="Find"
                 @input="onFindInput"
@@ -309,7 +309,7 @@
             </div>
             <div v-if="!isProgramRunning" class="replace-row">
               <input
-                type="text"
+                type="search"
                 v-model="replaceQuery"
                 placeholder="Replace"
                 @keydown.enter.prevent="replaceNext"
@@ -1661,6 +1661,12 @@ const loadCommandHistory = async () => {
 const handleKeyDown = (event: KeyboardEvent) => {
   const target = event.target as HTMLTextAreaElement | HTMLInputElement | null;
   if (!target) return;
+
+  // ESC hands the keyboard back to the jog shortcuts; the typed command stays.
+  if (event.key === 'Escape') {
+    target.blur();
+    return;
+  }
 
   if (event.key === 'Enter' && !(event.shiftKey || event.altKey) && !(event.metaKey || event.ctrlKey)) {
     event.preventDefault();

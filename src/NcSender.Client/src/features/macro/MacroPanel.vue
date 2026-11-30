@@ -61,9 +61,10 @@
       <template v-else>
         <div class="macro-list-header">
           <input
-            type="text"
+            type="search"
             v-model="searchQuery"
             placeholder="Search macros..."
+            @keydown.esc="onSearchEscape"
             class="search-input"
           />
           <button class="btn-new" @click="createNewMacro">+ New</button>
@@ -220,6 +221,17 @@ const props = defineProps<{
 
 const macroStore = useM98MacroStore();
 const searchQuery = ref('');
+
+// First ESC clears the search, the next hands the keyboard back to the jog shortcuts.
+const onSearchEscape = (event: KeyboardEvent) => {
+  event.preventDefault();
+  if (searchQuery.value) {
+    searchQuery.value = '';
+    event.stopPropagation();
+  } else {
+    (event.target as HTMLElement).blur();
+  }
+};
 const useControllerMacros = ref<boolean>(getSettings()?.useControllerMacros ?? false);
 
 watch(useControllerMacros, async (next) => {
