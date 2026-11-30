@@ -33,6 +33,12 @@ public class DongleDeviceInfo
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? LastMessage { get; set; }
 
+    /// <summary>
+    /// In the radio's own paired table: it listed the device, or relayed a line
+    /// from it. False for a device known only because it is on a USB cable.
+    /// </summary>
+    public bool Paired { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Transport { get; set; }
 
@@ -124,3 +130,6 @@ public record RapidChangeCoverRequest(bool Open);
 /// device, so the view should ask for an Installation ID and try again.
 /// </summary>
 public record AccessoryActivateResponse(bool Success, bool NeedsInstallationId, string? Error);
+
+/// <summary>Reply to POST /api/accessories/{id}/pair. Radio: a pairing window was opened on an attached Wireless USB or Receiver.</summary>
+public record AccessoryPairResponse(bool Radio);

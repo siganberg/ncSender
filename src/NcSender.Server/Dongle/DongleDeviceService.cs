@@ -36,6 +36,9 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
     private readonly Timer _watchdog;
     private readonly ConcurrentDictionary<string, DeviceState> _devices = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Func<string, Task>> _wiredSenders = new(StringComparer.OrdinalIgnoreCase);
+    // Devices the radio itself has paired: it named them in $DEVICES or relayed
+    // a line from them. A device on a cable is in _devices without being here.
+    private readonly ConcurrentDictionary<string, byte> _paired = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Mirrors <see cref="DongleOtaService.SelfDeviceName"/>.</summary>
     private const string SelfDeviceName = "wireless-usb";
@@ -66,6 +69,8 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
     }
 
     public void SetSender(Func<string, Task>? sender) => _sender = sender;
+
+    public bool RadioAttached => _sender is not null;
 
     public IReadOnlyList<DongleDeviceInfo> GetDevices()
     {
@@ -100,6 +105,7 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             LastMessage = st.LastMessage,
             BatteryMv = batteryMv,
             BatteryState = batteryState,
+            Paired = _paired.ContainsKey(name),
             Transport = _wiredSenders.ContainsKey(name) ? "usb" : (last != 0 ? "wireless" : null)
         };
     }
@@ -108,7 +114,9 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
     // Also accepts "$DEVICES:<name>" replies (seed the paired list on dongle attach), which
     // populate a "known but never seen" entry so the plugin can distinguish a paired-but-
     // offline device from an unpaired one after a server restart.
-    public void OnDongleLine(string line)
+    public void OnDongleLine(string line) => OnLine(line, overRadio: true);
+
+    private void OnLine(string line, bool overRadio)
     {
         if (string.IsNullOrEmpty(line)) return;
 
@@ -134,6 +142,7 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
                 // actually sends a message.
                 lock (_seen) { if (_enumerating) _seen.Add(seedName); }
                 _devices.GetOrAdd(seedName, _ => new DeviceState());
+                _paired[seedName] = 0;
                 _logger.LogInformation("Seeded paired device '{Name}' from dongle $DEVICES reply", seedName);
                 _ = _broadcaster.Broadcast("dongle:device-changed",
                     new DongleDeviceChanged { Name = seedName, Connected = false },
@@ -166,6 +175,11 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             payload = InputInvert.Apply(payload, invert);
 
         var st = _devices.GetOrAdd(name, _ => new DeviceState());
+        // The radio only relays devices in its paired table.
+        if (overRadio && _paired.TryAdd(name, 0))
+            _ = _broadcaster.Broadcast("dongle:device-changed",
+                new DongleDeviceChanged { Name = name, Connected = true },
+                NcSenderJsonContext.Default.DongleDeviceChanged);
         bool justConnected;
         long now = Environment.TickCount64;
         lock (st)
@@ -422,7 +436,7 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
                 NcSenderJsonContext.Default.DongleDeviceChanged);
     }
 
-    public void OnWiredLine(string name, string payload) => OnDongleLine($"@{name} {payload}");
+    public void OnWiredLine(string name, string payload) => OnLine($"@{name} {payload}", overRadio: false);
 
     public Task SendRawLineAsync(string line)
     {
@@ -579,6 +593,8 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             if (!_enumerating) return;
             _enumerating = false;
             // A cabled device stays: it is here whatever this dongle has paired.
+            // ...but it is no longer paired if this radio did not list it.
+            foreach (var k in _paired.Keys.Where(k => !_seen.Contains(k)).ToArray()) _paired.TryRemove(k, out _);
             stale = _devices.Keys.Where(k => !_seen.Contains(k) && !_wiredSenders.ContainsKey(k)).ToArray();
         }
 
@@ -597,7 +613,9 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
     public Task UnpairAsync(string name)
     {
         // Drop it locally so the device list updates immediately; the dongle stops relaying it.
-        if (_devices.TryRemove(name, out _))
+        // A device on a cable stays known (its outputs are still usable), just not paired.
+        var wasPaired = _paired.TryRemove(name, out _);
+        if (_wiredSenders.ContainsKey(name) ? wasPaired : _devices.TryRemove(name, out _))
             _ = _broadcaster.Broadcast("dongle:device-changed",
                 new DongleDeviceChanged { Name = name, Connected = false },
                 NcSenderJsonContext.Default.DongleDeviceChanged);

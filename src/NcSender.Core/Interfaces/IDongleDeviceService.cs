@@ -73,6 +73,9 @@ public interface IDongleDeviceService
     /// <summary>Open the dongle's pairing window ("$PAIR") so a new device can join (~30s).</summary>
     Task OpenPairingAsync();
 
+    /// <summary>True while a Wireless USB or Wireless Receiver is attached to this host.</summary>
+    bool RadioAttached { get; }
+
     Task CancelPairingAsync();
 
     /// <summary>Forget a paired device on the dongle ("$UNPAIR &lt;name&gt;") and drop it locally.</summary>

@@ -74,6 +74,12 @@ public class AccessoryInfo
     public bool BatteryLow { get; set; }
 
     /// <summary>
+    /// On a USB cable and able to start pairing when told to over it, so the
+    /// view can offer Pair / Re-pair without the accessory's own button.
+    /// </summary>
+    public bool CanPair { get; set; }
+
+    /// <summary>
     /// Wireless probes only: true when the receiver is set to ignore this probe
     /// (its contact and lost-signal state no longer reach the controller's probe
     /// input). Null when it does not apply, or the cabled radio cannot do it

@@ -199,6 +199,7 @@ public sealed class AccessoryService
                     info.Licensed = def.LicenseProduct is null ? null : lic.Licensed;
                     info.DeviceId = lic.DeviceId;
                     ApplyBattery(info, peer);
+                    info.CanPair = wired && CanPairByCable(def);
                     // On a cable alone no heartbeat arrives to carry the level.
                     if (info.BatteryState is null && wired && def.Battery)
                         await ApplyCabledBatteryAsync(info, def.PeerName).ConfigureAwait(false);
@@ -387,6 +388,34 @@ public sealed class AccessoryService
         if (now is null || now.Contains(token) != ignored)
             throw new InvalidOperationException($"The Wireless Receiver did not accept the change: {reply ?? "no answer"}");
         _logger.LogInformation("{Name} {State} on the Wireless Receiver output", def.Name, ignored ? "ignored" : "in use");
+    }
+
+    /// <summary>
+    /// Every radio accessory takes "$PAIR" on its USB console. The pendant does
+    /// not: it pairs from its own screen.
+    /// </summary>
+    internal static bool CanPairByCable(AccessoryDefinition def) =>
+        def.PeerName is not null && def.Id != "pendant";
+
+    /// <summary>
+    /// Starts pairing on a cabled accessory: opens the pairing window on the
+    /// attached Wireless USB or Receiver (it only beacons while one is open),
+    /// then tells the accessory "$PAIR" down its own cable. The accessory first
+    /// forgets the radio it had, so on a paired one this is a re-pair. True
+    /// when a radio was attached to open the window on.
+    /// </summary>
+    public async Task<bool> PairByCableAsync(AccessoryDefinition def)
+    {
+        if (!CanPairByCable(def))
+            throw new InvalidOperationException($"{def.Name} cannot be paired from here.");
+        if (!_usbLink.IsConnected(def.PeerName!))
+            throw new InvalidOperationException($"Connect the {def.Name} with a USB cable to pair it from here.");
+        var radio = _dongle.RadioAttached;
+        if (radio) await _dongle.OpenPairingAsync().ConfigureAwait(false);
+        // SendAsync goes down the cable while the accessory is on one.
+        await _dongle.SendAsync(def.PeerName!, "$PAIR").ConfigureAwait(false);
+        _logger.LogInformation("{Name} told to pair over its USB cable (radio window {Window})", def.Name, radio ? "opened" : "not opened: no radio attached");
+        return radio;
     }
 
     private static void ApplyBattery(AccessoryInfo info, DongleDeviceInfo? peer)

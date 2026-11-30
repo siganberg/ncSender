@@ -340,15 +340,32 @@
           <section class="acc-card">
             <div class="acc-card-header">
               <h3 class="acc-card-title">{{ ui.device }}</h3>
-              <button v-if="!isDongle(selected.id) && selected.paired" class="btn btn--danger-ghost"
-                      :disabled="pairing || busy || unpairing === selected.id"
-                      @click="unpairTarget = selected.id">
-                {{ unpairing === selected.id ? ui.unpairing : ui.unpair }}
-              </button>
+              <div class="acc-card-actions" v-if="!isDongle(selected.id)">
+                <!-- On a USB cable the accessory can be told to pair, without
+                     its own button. On a paired one that is a re-pair: it
+                     forgets its radio first. -->
+                <template v-if="selected.canPair">
+                  <button class="acc-pair-btn acc-pair-btn--inline acc-pair-btn--live"
+                          v-if="pairing && pairingAccessory === selected.id" @click="cancelPairing">
+                    <span class="acc-pair-count">{{ ui.pairCountdown(pairSecondsLeft) }}</span>
+                    <span class="acc-pair-cancel">{{ ui.clickToCancel }}</span>
+                  </button>
+                  <button class="acc-pair-btn acc-pair-btn--inline" v-else
+                          :disabled="pairing || busy || unpairing === selected.id" @click="askPair(selected)">
+                    {{ selected.paired ? ui.repair : ui.pair }}
+                  </button>
+                </template>
+                <button v-if="selected.paired" class="btn btn--danger-ghost"
+                        :disabled="pairing || busy || unpairing === selected.id"
+                        @click="unpairTarget = selected.id">
+                  {{ unpairing === selected.id ? ui.unpairing : ui.unpair }}
+                </button>
+              </div>
             </div>
             <p class="acc-note acc-note--flush" v-if="!isDongle(selected.id)">
-              {{ selected.paired ? ui.pairedNote : ui.notPairedNote }}
+              {{ selected.paired ? ui.pairedNote : selected.canPair ? ui.notPairedCableNote : ui.notPairedNote }}
             </p>
+            <p v-if="pairNote && pairNote.id === selected.id" :class="pairNote.error ? 'msg msg--error' : 'acc-note acc-note--flush'">{{ pairNote.text }}</p>
             <div class="acc-grid acc-grid--device">
               <div class="acc-field">
                 <label>{{ ui.activation }}</label>
@@ -382,6 +399,14 @@
                   `as something else. Flash it anyway?`"
         confirm-text="Flash anyway" cancel-text="Cancel" variant="danger"
         @confirm="confirmMismatch" @cancel="mismatch = null" />
+    </Dialog>
+
+    <Dialog v-if="repairTarget" @close="repairTarget = null" :show-header="false" size="small">
+      <ConfirmPanel
+        :title="ui.repairTitle"
+        :message="ui.repairMessage(nameFor(repairTarget))"
+        :confirm-text="ui.repair" :cancel-text="ui.cancel" variant="danger"
+        @confirm="pairAccessory(repairTarget)" @cancel="repairTarget = null" />
     </Dialog>
 
     <Dialog v-if="unpairTarget" @close="unpairTarget = null" :show-header="false" size="small">
@@ -419,6 +444,7 @@ interface Accessory {
   pluginName?: string | null;
   assetPrefix?: string;
   paired?: boolean;
+  canPair?: boolean;
   batteryState?: 'battery' | 'charging' | 'full' | 'usb' | null;
   batteryPercent?: number | null; batteryMv?: number | null; batteryLow?: boolean;
   probeIgnored?: boolean | null;
@@ -439,6 +465,10 @@ const pairSecondsLeft = ref(0);
 let pairTicker: ReturnType<typeof setInterval> | null = null;
 const unpairing = ref<string | null>(null);
 const unpairTarget = ref<string | null>(null);
+// Pairing started from an accessory's own page, over its USB cable.
+const pairingAccessory = ref<string | null>(null);
+const repairTarget = ref<string | null>(null);
+const pairNote = ref<{ id: string; text: string; error?: boolean } | null>(null);
 
 // Which accessory the panel is showing. Defaults to whatever most wants
 // attention, so opening the dialog lands on the thing you came for.
@@ -667,6 +697,15 @@ const ui = {
   firmwareChip: (version: string) => `Firmware ${version}`,
   device: 'Device', unpair: 'Unpair', unpairing: 'Unpairing…',
   pairedNote: 'Paired to this Wireless USB.', notPairedNote: 'Not paired. Use “Pair Device” and put it into pairing mode.',
+  notPairedCableNote: 'Not paired. Press Pair to pair it over this USB cable.',
+  pair: 'Pair', repair: 'Re-pair', cancel: 'Cancel',
+  pairCountdown: (seconds: number) => `Pairing… ${seconds}s`,
+  clickToCancel: 'click to cancel',
+  repairTitle: 'Re-pair device',
+  repairMessage: (name: string) => `Re-pair ${name}? It forgets the radio it is paired to and looks for one again. It will not work wirelessly until it has joined.`,
+  pairStarted: 'Looking for the radio. It joins by itself within a minute.',
+  pairNoRadio: 'Looking for a radio, but no Wireless USB or Wireless Receiver is connected to ncSender. Start pairing on the radio itself.',
+  pairFailed: 'Could not start pairing. Check the USB cable and try again.',
   activation: 'Activation', activated: 'Activated', notActivated: 'Not activated',
   deviceId: 'Device ID', copy: 'Copy', copied: 'Copied',
   updatingTitle: (name: string) => `Updating ${name}`,
@@ -824,7 +863,8 @@ async function load(checkUpdates = false) {
     const devRes = await fetch(`${baseUrl}/api/dongle/devices`);
     if (devRes.ok) {
       const list = await devRes.json();
-      pairedNames.value = (Array.isArray(list) ? list : []).map((d: any) => d.name ?? '');
+      // A device on a USB cable is listed too; only what the radio has paired counts here.
+      pairedNames.value = (Array.isArray(list) ? list : []).filter((d: any) => d.paired !== false).map((d: any) => d.name ?? '');
     }
   } catch { /* transient — the next poll retries */ }
   finally {
@@ -994,26 +1034,68 @@ function stopPairTicker() {
   pairSecondsLeft.value = 0;
 }
 
-async function pairDevice() {
-  pairing.value = true;
-  pairSecondsLeft.value = PAIR_WINDOW_SECONDS;
-  try { await fetch(`${baseUrl}/api/dongle/pair`, { method: 'POST' }); } catch { /* ignore */ }
-
+// One countdown for the radio's pairing window, whoever opened it.
+function startPairCountdown() {
   stopPairTicker();
+  pairing.value = true;
   pairSecondsLeft.value = PAIR_WINDOW_SECONDS;
   pairTicker = setInterval(() => {
     pairSecondsLeft.value -= 1;
+    // An accessory told to pair over its cable: stop as soon as it has joined.
+    const joining = pairingAccessory.value;
+    if (joining && pairSecondsLeft.value % 3 === 0) {
+      load().then(() => {
+        if (pairingAccessory.value === joining && !pairWasPaired && rows.value.find(a => a.id === joining)?.paired) endPairing();
+      });
+    }
     if (pairSecondsLeft.value <= 0) {
-      stopPairTicker();
-      pairing.value = false;
+      endPairing();
       load();          // a device may have joined on the last tick
     }
   }, 1000);
 }
 
-async function cancelPairing() {
+function endPairing() {
   stopPairTicker();
   pairing.value = false;
+  pairingAccessory.value = null;
+}
+
+async function pairDevice() {
+  pairing.value = true;
+  try { await fetch(`${baseUrl}/api/dongle/pair`, { method: 'POST' }); } catch { /* ignore */ }
+  startPairCountdown();
+}
+
+let pairWasPaired = false;
+
+// Pair on an unpaired accessory; a paired one asks first, since it forgets
+// its radio before it looks for one.
+function askPair(a: Accessory) {
+  if (a.paired) repairTarget.value = a.id;
+  else pairAccessory(a.id);
+}
+
+async function pairAccessory(id: string | null) {
+  repairTarget.value = null;
+  if (!id) return;
+  pairNote.value = null;
+  const u = ui;
+  try {
+    const res = await fetch(`${baseUrl}/api/accessories/${id}/pair`, { method: 'POST' });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) { pairNote.value = { id, text: body?.error || u.pairFailed, error: true }; return; }
+    pairWasPaired = !!rows.value.find(a => a.id === id)?.paired;
+    pairNote.value = { id, text: body?.radio ? u.pairStarted : u.pairNoRadio };
+    pairingAccessory.value = id;
+    startPairCountdown();
+  } catch {
+    pairNote.value = { id, text: u.pairFailed, error: true };
+  }
+}
+
+async function cancelPairing() {
+  endPairing();
   try { await fetch(`${baseUrl}/api/dongle/pair/cancel`, { method: 'POST' }); } catch { /* ignore */ }
   load();
 }
@@ -1314,6 +1396,7 @@ onUnmounted(() => {
   border-radius: var(--radius-medium, 8px); padding: 14px;
 }
 .acc-card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.acc-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 .acc-card-title { font-size: 0.95rem; font-weight: 600; color: var(--color-text-primary); margin: 0; }
 
 .acc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 20px; }

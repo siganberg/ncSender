@@ -206,6 +206,21 @@ public static class AccessoryEndpoints
             return Results.Ok();
         });
 
+        // Start pairing on an accessory that is on a USB cable.
+        app.MapPost("/api/accessories/{id}/pair", async (string id, AccessoryService svc) =>
+        {
+            var def = AccessoryCatalog.ById(id);
+            if (def is null) return Results.NotFound(new ApiError($"Unknown accessory '{id}'"));
+            try
+            {
+                return Results.Ok(new AccessoryPairResponse(await svc.PairByCableAsync(def)));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new ApiError(ex.Message));
+            }
+        });
+
         app.MapPost("/api/accessories/{id}/activate",
             async (string id, AccessoryActivateRequest? req, AccessoryService svc,
                    IHttpClientFactory httpFactory, CancellationToken ct) =>

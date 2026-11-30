@@ -34,3 +34,13 @@ public class CabledBatteryTests
         Assert.Equal(new[] { "nc3dair", "nczeroair", NcRapidChange.Id },
             AccessoryCatalog.All.Where(a => a.Battery).Select(a => a.Id));
 }
+
+// Pair / Re-pair from an accessory's page works by sending "$PAIR" down its USB
+// cable. Every radio accessory takes it; the pendant pairs from its own screen.
+public class CablePairingTests
+{
+    [Fact]
+    public void Every_radio_accessory_but_the_pendant_can_be_paired_by_cable() =>
+        Assert.Equal(new[] { "autodustboot", "rgbled", "xio", "nc3dair", "nczeroair", NcRapidChange.Id },
+            AccessoryCatalog.All.Where(AccessoryService.CanPairByCable).Select(a => a.Id));
+}

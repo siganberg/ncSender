@@ -61,6 +61,7 @@ namespace NcSender.Server.Infrastructure;
 [JsonSerializable(typeof(RapidChangeServoGoRequest))]
 [JsonSerializable(typeof(RapidChangeCoverRequest))]
 [JsonSerializable(typeof(AccessoryActivateResponse))]
+[JsonSerializable(typeof(AccessoryPairResponse))]
 [JsonSerializable(typeof(DongleDeviceMessage))]
 [JsonSerializable(typeof(DongleDeviceChanged))]
 [JsonSerializable(typeof(DongleLicenseStatus))]
