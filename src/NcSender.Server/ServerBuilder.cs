@@ -269,7 +269,8 @@ public static class ServerBuilder
             if (context.Request.Path.StartsWithSegments("/api")
                 && !context.Request.Path.StartsWithSegments("/api/pendant/status")
                 && !context.Request.Path.StartsWithSegments("/api/dongle/license")
-                && !context.Request.Path.StartsWithSegments("/api/dongle/devices"))
+                && !context.Request.Path.StartsWithSegments("/api/dongle/devices")
+                && !IsAccessoryPoll(context.Request))
             {
                 var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("ApiRequest");
 
@@ -742,6 +743,17 @@ public static class ServerBuilder
     // a broken endpoint yields one line a minute instead of twenty.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> _quietFailureLogged = new();
     private const long QuietFailureLogIntervalMs = 60_000;
+
+
+    // An open Accessories page reads its live inputs and sensor states twice a
+    // second: GET /api/accessories/{id}/inputs and .../state.
+    internal static bool IsAccessoryPoll(HttpRequest request)
+    {
+        if (!HttpMethods.IsGet(request.Method)) return false;
+        var path = request.Path.Value ?? "";
+        return path.StartsWith("/api/accessories/", StringComparison.OrdinalIgnoreCase)
+            && (path.EndsWith("/inputs", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/state", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static bool ShouldLogQuietFailure(PathString path)
     {
