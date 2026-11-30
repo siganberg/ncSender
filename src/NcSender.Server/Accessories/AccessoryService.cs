@@ -200,7 +200,7 @@ public sealed class AccessoryService
                     info.DeviceId = lic.DeviceId;
                     ApplyBattery(info, peer);
                     // On a cable alone no heartbeat arrives to carry the level.
-                    if (info.BatteryState is null && wired && def.Id == NcRapidChange.Id)
+                    if (info.BatteryState is null && wired && def.Battery)
                         await ApplyCabledBatteryAsync(info, def.PeerName).ConfigureAwait(false);
                 }
             }
@@ -404,7 +404,7 @@ public sealed class AccessoryService
         info.BatteryLow = state == "battery" && mv < NcSender.Server.Dongle.BatteryReading.LowMv;
     }
 
-    // "$BATT:<mV>:<usb 0|1>", asked over the cable. 0 mV = no cell fitted.
+    // Asked over the cable, where no heartbeat carries the level.
     private async Task ApplyCabledBatteryAsync(AccessoryInfo info, string peerName)
     {
         string? reply;
@@ -414,23 +414,47 @@ public sealed class AccessoryService
                 l => l.StartsWith("$BATT:", StringComparison.Ordinal), VersionQueryTimeoutMs).ConfigureAwait(false);
         }
         catch { return; }
-        var parts = reply?.Split(':');
-        if (parts is null || parts.Length < 3 || !int.TryParse(parts[1], out var mv)) return;
-        var usb = parts[2].Trim() == "1";
-        if (mv is <= 2000 or >= 5000)
-        {
-            if (usb) info.BatteryState = "usb";
-            return;
-        }
-        info.BatteryState = usb ? "charging" : "battery";
+        if (ReadCabledBattery(reply) is not { } read) return;
+        info.BatteryState = read.State;
+        if (read.Mv is not { } mv) return;
+        var charging = read.State == "charging";
         info.BatteryMv = mv;
         info.BatteryPercent = NcSender.Server.Dongle.BatteryReading.Percent(mv);
-        if (usb && mv >= NcSender.Server.Dongle.BatteryReading.FullMv)
+        if (charging && mv >= NcSender.Server.Dongle.BatteryReading.FullMv)
         {
             info.BatteryState = "full";
             info.BatteryPercent = 100;
         }
-        info.BatteryLow = !usb && mv < NcSender.Server.Dongle.BatteryReading.LowMv;
+        info.BatteryLow = !charging && mv < NcSender.Server.Dongle.BatteryReading.LowMv;
+    }
+
+    /// <summary>
+    /// A battery accessory's "$BATT" reply, as the same state and cell voltage
+    /// its radio heartbeat gives. Two shapes are in the field:
+    ///   RapidChangeATC Air  "$BATT:&lt;cellMv&gt;:&lt;usb 0|1&gt;"                 0 mV = no cell fitted
+    ///   probes              "$BATT:&lt;netMv&gt;:&lt;cellMv&gt;:&lt;pct&gt;:&lt;charging 0|1&gt;"  cellMv -1 = cell not readable on the cable
+    /// The percent is worked out here, as it is over the radio, so both links
+    /// show the same number. Null when the reply is neither.
+    /// </summary>
+    internal static (string State, int? Mv)? ReadCabledBattery(string? reply)
+    {
+        var parts = reply?.Trim().Split(':');
+        if (parts is null || parts.Length < 3 || parts[0] != "$BATT") return null;
+        int mv;
+        bool usb;
+        if (parts.Length >= 5)
+        {
+            if (!int.TryParse(parts[2], out mv)) return null;
+            usb = parts[4].Trim() == "1";
+        }
+        else
+        {
+            if (!int.TryParse(parts[1], out mv)) return null;
+            usb = parts[2].Trim() == "1";
+        }
+        // No usable cell voltage: on a cable that is all there is to say.
+        if (mv is <= 2000 or >= 5000) return usb ? ("usb", null) : null;
+        return (usb ? "charging" : "battery", mv);
     }
 
     // The pendant reports its own percent; the voltage is shown beside it.

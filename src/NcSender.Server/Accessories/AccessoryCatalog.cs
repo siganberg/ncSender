@@ -42,7 +42,9 @@ public sealed record AccessoryDefinition(
     /// device rather than by the store. Null means the device cannot be
     /// activated from here.
     /// </summary>
-    string? LicenseProduct = null);
+    string? LicenseProduct = null,
+    /// <summary>Runs from its own cell, so it has a battery level to show.</summary>
+    bool Battery = false);
 
 public static class AccessoryCatalog
 {
@@ -106,14 +108,14 @@ public static class AccessoryCatalog
         // Prototype, not a product yet.
         new AccessoryDefinition("nc3dair", "3D Wireless Probe",
             "siganberg/ncSender.nc3DAir.releases", "firmware_nc3dair_v", "nc3dair",
-            Availability: "Not available", LicenseProduct: "nc3DAir"),
+            Availability: "Not available", LicenseProduct: "nc3DAir", Battery: true),
 
         // ncZeroAir: the touch plate (and the AutoZeroAir kit). Same transmitter
         // firmware as the nc3DAir on its own board, under its own tag, so it
         // pairs and shows as its own device. Prototype, not a product yet.
         new AccessoryDefinition("nczeroair", "Wireless Probe",
             "siganberg/ncSender.ncZeroAir.releases", "firmware_nczeroair_v", "nczeroair",
-            Availability: "Not available", LicenseProduct: "ncZeroAir"),
+            Availability: "Not available", LicenseProduct: "ncZeroAir", Battery: true),
 
         // ncRapidChangeAir: the wireless board in a RapidChange ATC magazine
         // (tool setter, IR beam, dust cover servos). Prototype. No release repo
@@ -121,7 +123,7 @@ public static class AccessoryCatalog
         // ReleaseRepo and LicenseProduct "ncRapidChangeAir" when they exist.
         new AccessoryDefinition(NcRapidChange.Id, "RapidChangeATC Air",
             "", "firmware_ncrapidchangeair_v", NcRapidChange.Id,
-            Availability: "Not available"),
+            Availability: "Not available", Battery: true),
     };
 
     /// <summary>

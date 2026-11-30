@@ -148,6 +148,11 @@
                 <span class="acc-tile-sub">{{ batteryStateText(selected) }}</span>
               </div>
             </div>
+            <!-- On a cable with no cell reading: still say it is on power. -->
+            <div class="acc-tile" v-else-if="selected.connected && selected.batteryState === 'usb'">
+              <span class="acc-tile-label">{{ ui.battery }}</span>
+              <span class="acc-tile-value">{{ 'Charging / USB' }}</span>
+            </div>
             <div class="acc-tile" :class="'acc-tile--' + statusClass">
               <span class="acc-tile-label">{{ ui.connection }}</span>
               <span class="acc-tile-value">{{ statusText }}</span>
