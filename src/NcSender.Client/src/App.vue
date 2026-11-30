@@ -1143,7 +1143,8 @@ import ColorPicker from './components/ColorPicker.vue';
 import AccessoriesDialog from './components/AccessoriesDialog.vue';
 import { api } from './lib/api.js';
 import { dustBoot, watchDustBoot, DUST_BOOT_NAME } from './lib/dust-boot';
-import { BRIDGE_DEVICE, BRIDGE_OUTPUT_COUNT, bridgeOnCommand, bridgeOutputIndex, auxOffCommand, auxQuickSec } from './lib/aux-outputs';
+import { BRIDGE_DEVICE, BRIDGE_OUTPUT_COUNT, bridgeOnCommand, bridgeOutputIndex, auxOffCommand, auxQuickSec, pluginOnCommand, pluginOutputRef } from './lib/aux-outputs';
+import { pluginOutputs, findPluginOutput, watchPluginOutputs } from './lib/plugin-outputs';
 import { getApiBaseUrl } from './lib/api-base';
 import { getSettings, settingsStore } from './lib/settings-store.js';
 import { getPluginsFromInit, getInitData } from './lib/init';
@@ -1808,12 +1809,19 @@ const availableOnCommands = computed(() => {
       commands.push({ value: bridgeOnCommand(i), label: auxCommandLabel(bridgeOnCommand(i)) });
     }
   }
+  // Outputs that plugins added.
+  for (const output of pluginOutputs.list) {
+    commands.push({ value: pluginOnCommand(output.pluginId, output.id), label: output.name });
+  }
   return commands;
 });
 
 // Readable name for a command in the table: bridge outputs show as
 // "Wireless I/O OUT1" rather than their (DONGLE:…) sentinel.
 const auxCommandLabel = (command: string): string => {
+  // A plugin's output shows under the name the plugin gave it (its id while the plugin is off).
+  const pluginRef = pluginOutputRef(command);
+  if (pluginRef) return findPluginOutput(command)?.name ?? pluginRef.id;
   const index = bridgeOutputIndex(command) ?? bridgeOutputIndex((command || '').replace(/ 0\)$/, ' 1)'));
   return index === null ? command : `Wireless I/O OUT${index + 1}`;
 };
@@ -2018,6 +2026,7 @@ onMounted(() => {
   });
 
   refreshBridgePaired();
+  watchPluginOutputs();
   watchDustBoot();
   api.on('dongle:device-changed', refreshBridgePaired);
   api.on('plugin:close-modal', () => {

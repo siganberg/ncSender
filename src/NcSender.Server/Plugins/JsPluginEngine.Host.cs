@@ -87,6 +87,7 @@ public partial class JsPluginEngine
     {
         ctx.Set("isKiosk", IsKiosk ? JsBoolean.True : JsBoolean.False);
         ctx.Set("storage", BuildStorage(engine, pluginId));
+        ctx.Set("outputs", BuildOutputs(engine, pluginId));
         if (Allowed(pluginId, NetworkPermission)) ctx.Set("http", BuildHttp(engine, pluginId));
         if (Allowed(pluginId, FilesPermission)) ctx.Set("files", BuildFiles(engine, pluginId));
     }

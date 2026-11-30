@@ -118,6 +118,8 @@ public class PendantManager : IPendantManager
         }
     }
 
+    private readonly NcSender.Server.Plugins.PluginOutputRegistry? _pluginOutputs;
+
     public PendantManager(
         ILogger<PendantManager> logger,
         ICncController controller,
@@ -132,8 +134,10 @@ public class PendantManager : IPendantManager
         INcSenderUsbCatalog usbCatalog,
         NcSender.Server.Usb.UsbPortLeases portLeases,
         IProbeService probeService,
-        NcSender.Core.Interfaces.IToolService toolService)
+        NcSender.Core.Interfaces.IToolService toolService,
+        NcSender.Server.Plugins.PluginOutputRegistry? pluginOutputs = null)
     {
+        _pluginOutputs = pluginOutputs;
         _toolService = toolService;
         _logger = logger;
         _controller = controller;
@@ -3058,7 +3062,7 @@ public class PendantManager : IPendantManager
             var bridgeStatus = _dongleDevices.GetDevice("xio")?.LastMessage;
             for (int i = 0; i < aux.Length && i < 32; i++)
             {
-                var isOn = aux[i].Id == DustBootDevice ? DustBootIsOn() : IsAuxOn(aux[i].On, ms, bridgeStatus);
+                var isOn = aux[i].Id == DustBootDevice ? DustBootIsOn() : IsAuxOn(aux[i].On, ms, bridgeStatus, _pluginOutputs);
                 if (isOn) auxMask |= (1u << i);
             }
         }
@@ -3238,9 +3242,11 @@ public class PendantManager : IPendantManager
     // Given an aux entry's "on" command (e.g. "M8", "M7", "M64 P2"),
     // return whether that pin/channel is currently on. Used to build
     // the aux state bitmask in the DRO push.
-    internal static bool IsAuxOn(string onCmd, MachineState ms, string? bridgeStatus = null)
+    internal static bool IsAuxOn(string onCmd, MachineState ms, string? bridgeStatus = null, NcSender.Server.Plugins.PluginOutputRegistry? pluginOutputs = null)
     {
         if (string.IsNullOrEmpty(onCmd)) return false;
+        // An output a plugin registered: the plugin says what it is.
+        if (pluginOutputs?.IsOn(onCmd) is { } pluginOn) return pluginOn;
         // A Wireless I/O output: read "out<n>=1" from the bridge's last status
         // line. Without this the pendant always saw it off and kept sending
         // "on", so it could switch the drawbar on but never off.
@@ -3465,6 +3471,7 @@ public class PendantManager : IPendantManager
         if (m.Success) return $"M65 {m.Groups[1].Value}";
         var bridge = System.Text.RegularExpressions.Regex.Match(onCmd, @"^\(DONGLE:xio:out\s+(\d+)\s+1\)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (bridge.Success) return $"(DONGLE:xio:out {bridge.Groups[1].Value} 0)";
+        if (NcSender.Server.Plugins.PluginOutputRegistry.OffCommand(onCmd) is { } pluginOff) return pluginOff;
         return "";
     }
 

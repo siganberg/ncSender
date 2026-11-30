@@ -155,9 +155,11 @@ public partial class CncController : ICncController
     public event Action? UnlockReceived;
 
     private readonly IDongleDeviceService? _dongleDevices;
+    private readonly NcSender.Server.Plugins.PluginOutputRegistry? _pluginOutputs;
 
-    public CncController(ILogger<CncController> logger, ISettingsManager settings, IEnumerable<IProtocolHandler> protocolHandlers, IDongleDeviceService dongleDevices)
+    public CncController(ILogger<CncController> logger, ISettingsManager settings, IEnumerable<IProtocolHandler> protocolHandlers, IDongleDeviceService dongleDevices, NcSender.Server.Plugins.PluginOutputRegistry? pluginOutputs = null)
     {
+        _pluginOutputs = pluginOutputs;
         _logger = logger;
         _settings = settings;
         _protocolHandlers = protocolHandlers.ToArray();
@@ -463,6 +465,12 @@ public partial class CncController : ICncController
                         }
                     }
 
+                    // A plugin's own output. The plugin switches it off this loop;
+                    // the line still goes to the controller as the comment it is.
+                    if (entry.PluginOutput is { } po && _pluginOutputs is not null
+                        && !_pluginOutputs.Request(po.PluginId, po.Id, po.On))
+                        _logger.LogWarning("No plugin output {Plugin}:{Id} is registered; nothing switched", po.PluginId, po.Id);
+
                     // Dongle wait — hold the stream until the accessory reports
                     // it reached the position (replaces a fixed G4 dwell). The
                     // queue is send-and-wait, so the machine is stopped here.
@@ -731,6 +739,12 @@ public partial class CncController : ICncController
 
         var dongleWait = DongleWait.TryParse(cleanCommand);
 
+        // A plugin's own output, `(PLUGIN:<pluginId>:out <id> <0|1>)`: switched
+        // at write time like the dongle sentinel, so it keeps its place in a job.
+        (string, string, bool)? pluginOutput = null;
+        if (NcSender.Server.Plugins.PluginOutputRegistry.TryReadCommand(cleanCommand, out var outPlugin, out var outId, out var outOn))
+            pluginOutput = (outPlugin, outId, outOn);
+
         if (NeedsErrorStateClear(meta, cleanCommand))
             EnqueueErrorStateClear();
 
@@ -745,7 +759,8 @@ public partial class CncController : ICncController
             DisplayCommand = display,
             Tcs = new TaskCompletionSource<CommandResult>(TaskCreationOptions.RunContinuationsAsynchronously),
             DongleSend = dongleSend,
-            DongleWait = dongleWait
+            DongleWait = dongleWait,
+            PluginOutput = pluginOutput
         };
 
         var pendingPayload = new CommandResult
@@ -2184,6 +2199,8 @@ public partial class CncController : ICncController
         public (string Name, string Payload)? DongleSend { get; init; }
         // Optional hold from a `(DONGLE_WAIT:…)` sentinel, see DongleWait.
         public DongleWait? DongleWait { get; init; }
+        // Optional plugin output switched when this line is written.
+        public (string PluginId, string Id, bool On)? PluginOutput { get; init; }
     }
 
     private enum DongleElseBlock { None, Skip, Run }

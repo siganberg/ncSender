@@ -864,7 +864,8 @@ import * as THREE from 'three';
 import GCodeVisualizer from './visualizer/gcode-visualizer.js';
 import { createGridLines, createGridTickLabels, createWorkspaceOutline, createSideViewGrid, createCoordinateAxes, createDynamicAxisLabels, createHomeIndicator, setHomeIndicatorOpacity, getOverlayOpacity, generateCuttingPointer } from './visualizer/helpers.js';
 import { api } from './api';
-import { BRIDGE_DEVICE, bridgeOutputIndex, parseBridgeOutputs, auxOffCommand, auxQuickSec } from '../../lib/aux-outputs';
+import { BRIDGE_DEVICE, bridgeOutputIndex, parseBridgeOutputs, auxOffCommand, auxQuickSec, pluginOutputRef } from '../../lib/aux-outputs';
+import { pluginOutputs, findPluginOutput, watchPluginOutputs } from '../../lib/plugin-outputs';
 import { dustBoot, watchDustBoot, dustBootCommand, sendDustBoot, setDustBootTarget, DUST_BOOT_OUTPUT_ID, DUST_BOOT_NAME, DUST_BOOT_ON, DUST_BOOT_OFF } from '../../lib/dust-boot';
 import { useSpindleControl } from '../../composables/useSpindleControl';
 import { getToolsFromInit } from '@/lib/init';
@@ -1366,6 +1367,8 @@ const enabledIOSwitches = computed(() => {
   if (Array.isArray(config)) {
     for (const output of config) {
       if (output && output.enabled) {
+        // A plugin's output is only there while its plugin runs.
+        if (pluginOutputRef(output.on) && !findPluginOutput(output.on)) continue;
         const key = output.id || output.name?.toLowerCase().replace(/\s+/g, '-') || `aux-${Math.random()}`;
         enabled[key] = {
           label: output.name || `Output`,
@@ -5729,6 +5732,17 @@ onMounted(async () => {
   // The AutoDustBoot switch follows the boot, wherever a move came from.
   watchDustBoot();
   watch(() => dustBoot.expanded, (v) => { ioSwitchStates[DUST_BOOT_OUTPUT_ID] = v; });
+
+  // Plugin output switches follow what the plugin reports.
+  watchPluginOutputs();
+  watch(() => pluginOutputs.list, () => {
+    const config = ioSwitchesConfig.value;
+    if (!Array.isArray(config)) return;
+    for (const output of config) {
+      const registered = output?.enabled ? findPluginOutput(output.on) : null;
+      if (registered) ioSwitchStates[output.id] = registered.on;
+    }
+  }, { immediate: true });
 
   // Bridge output switches follow what the bridge reports (out0=… out3=).
   offBridgeMessage = api.on('dongle:device-message', (msg: any) => {

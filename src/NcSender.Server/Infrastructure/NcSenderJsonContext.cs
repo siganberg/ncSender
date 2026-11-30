@@ -39,6 +39,7 @@ namespace NcSender.Server.Infrastructure;
 [JsonSerializable(typeof(PluginInfo))]
 [JsonSerializable(typeof(List<PluginInfo>))]
 [JsonSerializable(typeof(List<PluginRegistryEntry>))]
+[JsonSerializable(typeof(List<NcSender.Server.Plugins.PluginOutputInfo>))]
 [JsonSerializable(typeof(PluginToolMenuItem))]
 [JsonSerializable(typeof(List<PluginToolMenuItem>))]
 [JsonSerializable(typeof(PluginUpdateInfo))]

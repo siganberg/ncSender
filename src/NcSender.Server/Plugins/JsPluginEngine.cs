@@ -40,7 +40,7 @@ public partial class JsPluginEngine : IJsPluginEngine
     // a DI cycle. Resolve it lazily on demand from the service provider.
     private readonly IServiceProvider _serviceProvider;
 
-    public JsPluginEngine(ILogger<JsPluginEngine> logger, PluginDialogDispatcher dialogs, IGateService gates, IToolService toolService, IDongleDeviceService dongleDevices, NcSender.Server.Tools.IPendingToolTloWriteback pendingTloWriteback, IServerContext serverContext, IFirmwareService firmwareService, ICncController cncController, IServiceProvider serviceProvider, IToolChangeTracker? toolChangeTracker = null, IControllerErrorFeed? errorFeed = null)
+    public JsPluginEngine(ILogger<JsPluginEngine> logger, PluginDialogDispatcher dialogs, IGateService gates, IToolService toolService, IDongleDeviceService dongleDevices, NcSender.Server.Tools.IPendingToolTloWriteback pendingTloWriteback, IServerContext serverContext, IFirmwareService firmwareService, ICncController cncController, IServiceProvider serviceProvider, IToolChangeTracker? toolChangeTracker = null, IControllerErrorFeed? errorFeed = null, PluginOutputRegistry? outputs = null)
     {
         _logger = logger;
         _dialogs = dialogs;
@@ -52,6 +52,7 @@ public partial class JsPluginEngine : IJsPluginEngine
         _firmwareService = firmwareService;
         _cncController = cncController;
         _serviceProvider = serviceProvider;
+        _outputs = outputs ?? new PluginOutputRegistry();
 
         if (toolChangeTracker is not null)
         {
@@ -237,6 +238,8 @@ public partial class JsPluginEngine : IJsPluginEngine
             // Remove existing engine if reloading
             // A reload replaces the engine: stop the old one's timers, or its
             // setInterval callbacks keep running beside the new ones.
+            // Its outputs go with it; the new code registers them again.
+            _outputs.RemovePlugin(pluginId);
             if (_plugins.Remove(pluginId, out var previous))
             {
                 foreach (var t in previous.Timers.Values) t.Dispose();
@@ -297,6 +300,7 @@ public partial class JsPluginEngine : IJsPluginEngine
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to load JS plugin {PluginId} from {Path}", pluginId, commandsFilePath);
+                _outputs.RemovePlugin(pluginId);
                 if (_plugins.Remove(pluginId, out var partial))
                 {
                     foreach (var t in partial.Timers.Values) t.Dispose();
@@ -310,6 +314,7 @@ public partial class JsPluginEngine : IJsPluginEngine
     {
         lock (_lock)
         {
+            _outputs.RemovePlugin(pluginId);
             if (_plugins.Remove(pluginId, out var state))
             {
                 foreach (var t in state.Timers.Values) t.Dispose();

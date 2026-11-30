@@ -126,6 +126,10 @@ public static class PluginEndpoints
             return Results.Ok(new ApiSuccess(true));
         });
 
+        // Outputs that plugins registered (pluginContext.outputs).
+        app.MapGet("/api/plugins/outputs", ([Microsoft.AspNetCore.Mvc.FromServices] PluginOutputRegistry outputs) =>
+            Results.Json(outputs.List(), NcSenderJsonContext.Default.ListPluginOutputInfo));
+
         app.MapGet("/api/plugins/tool-menu-items", (IPluginManager plugins) =>
         {
             return Results.Ok(plugins.GetToolMenuItems());

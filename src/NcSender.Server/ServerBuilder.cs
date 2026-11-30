@@ -146,6 +146,7 @@ public static class ServerBuilder
         // Phase 5 DI registrations
         builder.Services.AddSingleton<NcSender.Server.Plugins.PluginDialogDispatcher>();
         builder.Services.AddSingleton<IGateService, NcSender.Server.GateDialog.GateDialogService>();
+        builder.Services.AddSingleton<PluginOutputRegistry>();
         builder.Services.AddSingleton<IJsPluginEngine, JsPluginEngine>();
         builder.Services.AddSingleton<ICommandProcessor>(sp =>
         {

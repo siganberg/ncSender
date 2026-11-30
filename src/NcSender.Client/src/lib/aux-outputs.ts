@@ -45,6 +45,22 @@ export function parseBridgeOutputs(payload: string | undefined | null): Record<n
   return states;
 }
 
+// --- Plugin outputs -----------------------------------------------------
+//
+// A plugin can add its own outputs (pluginContext.outputs.register): a Wi-Fi
+// relay, a smart plug. One is switched by "(PLUGIN:<pluginId>:out <id> 1)",
+// which the server hands to the plugin; the controller only sees a comment.
+
+const PLUGIN_COMMAND = /^\(PLUGIN:([^:()\s]+):out\s+([A-Za-z0-9_-]+)\s+([01])\)$/i;
+
+export const pluginOnCommand = (pluginId: string, id: string): string => `(PLUGIN:${pluginId}:out ${id} 1)`;
+
+/** The plugin output an on/off command names, or null for anything else. */
+export function pluginOutputRef(command: string | undefined | null): { pluginId: string; id: string; on: boolean } | null {
+  const m = (command || '').trim().match(PLUGIN_COMMAND);
+  return m ? { pluginId: m[1], id: m[2], on: m[3] === '1' } : null;
+}
+
 // --- Providers ----------------------------------------------------------------
 
 const PROVIDERS: AuxOutputProvider[] = [
@@ -62,6 +78,13 @@ const PROVIDERS: AuxOutputProvider[] = [
     off: (on) => {
       const index = bridgeOutputIndex(on);
       return index === null ? null : `(DONGLE:${BRIDGE_DEVICE}:out ${index} 0)`;
+    },
+  },
+  // Plugin output.
+  {
+    off: (on) => {
+      const ref = pluginOutputRef(on);
+      return ref && ref.on ? `(PLUGIN:${ref.pluginId}:out ${ref.id} 0)` : null;
     },
   },
 ];
