@@ -611,6 +611,10 @@ public class CncEventBridge
                 BroadcastStateDelta();
             }
 
+            // $20 → machineState.softLimits, which the classic Grbl jog clamp goes by
+            if (id == "20")
+                _context.State.MachineState.SoftLimits = newValue != "0";
+
             // $30/$31/$32/$130/$131/$132 → broadcast firmware-setting-changed for visualizer and spindle presets
             if (id is "30" or "31" or "32" or "130" or "131" or "132")
             {
