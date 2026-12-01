@@ -124,7 +124,7 @@
 import { api, jogStart, jogStop, jogHeartbeat, jogStep } from './api';
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useAppStore } from '@/composables/use-app-store';
-import { heldJogDistances } from '../controls/actions';
+import { jogDistancesWithinLimits } from '../controls/actions';
 
 const props = withDefaults(defineProps<{
   currentStep?: number;
@@ -204,11 +204,13 @@ const getAxisTravel = (axis: 'X' | 'Y' | 'Z'): number => {
 const jog = async (axis: 'X' | 'Y' | 'Z', direction: 1 | -1) => {
   const isImperial = unitsPreference.value === 'imperial';
   const unitsCode = isImperial ? 'G20' : 'G21';
-  const stepFormatted = formatStepForCommand(props.currentStep);
+  const along = props.currentStep * direction;
+  const distances = jogDistancesWithinLimits({ x: axis === 'X' ? along : 0, y: axis === 'Y' ? along : 0, z: axis === 'Z' ? along : 0 }, isImperial);
+  if (!distances) return;
+  const stepFormatted = formatStepForCommand(distances[axis]!);
   const feedRateRaw = axis === 'Z' ? props.feedRate / 2 : props.feedRate;
   const feedRateFormatted = formatFeedRateForCommand(feedRateRaw);
-  const distanceSign = direction > 0 ? '' : '-';
-  const command = `$J=${unitsCode} G91 ${axis}${distanceSign}${stepFormatted} F${feedRateFormatted}`;
+  const command = `$J=${unitsCode} G91 ${axis}${stepFormatted} F${feedRateFormatted}`;
   try {
     await jogStep({
       command,
@@ -216,7 +218,7 @@ const jog = async (axis: 'X' | 'Y' | 'Z', direction: 1 | -1) => {
       axis,
       direction,
       feedRate: feedRateRaw,
-      distance: Number(stepFormatted) * direction
+      distance: Number(stepFormatted)
     });
   } catch (error) {
     console.error('Failed to execute jog step:', error);
@@ -226,11 +228,12 @@ const jog = async (axis: 'X' | 'Y' | 'Z', direction: 1 | -1) => {
 const jogDiagonal = async (xDirection: 1 | -1, yDirection: 1 | -1) => {
   const isImperial = unitsPreference.value === 'imperial';
   const unitsCode = isImperial ? 'G20' : 'G21';
-  const stepFormatted = formatStepForCommand(props.currentStep);
+  const distances = jogDistancesWithinLimits({ x: props.currentStep * xDirection, y: props.currentStep * yDirection, z: 0 }, isImperial);
+  if (!distances) return;
+  const xFormatted = formatStepForCommand(distances.X!);
+  const yFormatted = formatStepForCommand(distances.Y!);
   const feedRateFormatted = formatFeedRateForCommand(props.feedRate);
-  const xSign = xDirection > 0 ? '' : '-';
-  const ySign = yDirection > 0 ? '' : '-';
-  const command = `$J=${unitsCode} G91 X${xSign}${stepFormatted} Y${ySign}${stepFormatted} F${feedRateFormatted}`;
+  const command = `$J=${unitsCode} G91 X${xFormatted} Y${yFormatted} F${feedRateFormatted}`;
   try {
     await jogStep({
       command,
@@ -238,7 +241,7 @@ const jogDiagonal = async (xDirection: 1 | -1, yDirection: 1 | -1) => {
       axis: 'XY',
       direction: null,
       feedRate: props.feedRate,
-      distance: { x: Number(stepFormatted) * xDirection, y: Number(stepFormatted) * yDirection }
+      distance: { x: Number(xFormatted), y: Number(yFormatted) }
     });
   } catch (error) {
     console.error('Failed to execute diagonal jog step:', error);
@@ -251,7 +254,7 @@ const continuousJog = async (axis: 'X' | 'Y' | 'Z', direction: 1 | -1) => {
   const feedRateRaw = axis === 'Z' ? props.feedRate / 2 : props.feedRate;
   const feedRateFormatted = formatFeedRateForCommand(feedRateRaw);
   const travel = getAxisTravel(axis) * direction;
-  const distances = heldJogDistances({ x: axis === 'X' ? travel : 0, y: axis === 'Y' ? travel : 0, z: axis === 'Z' ? travel : 0 }, isImperial);
+  const distances = jogDistancesWithinLimits({ x: axis === 'X' ? travel : 0, y: axis === 'Y' ? travel : 0, z: axis === 'Z' ? travel : 0 }, isImperial);
   if (!distances) return;
   const command = `$J=${unitsCode} G91 ${axis}${formatStepForCommand(distances[axis]!)} F${feedRateFormatted}`;
   const jogId = createJogId();
@@ -279,7 +282,7 @@ const continuousJog = async (axis: 'X' | 'Y' | 'Z', direction: 1 | -1) => {
 const continuousDiagonalJog = async (xDirection: 1 | -1, yDirection: 1 | -1) => {
   const isImperial = unitsPreference.value === 'imperial';
   const unitsCode = isImperial ? 'G20' : 'G21';
-  const distances = heldJogDistances({ x: getAxisTravel('X') * xDirection, y: getAxisTravel('Y') * yDirection, z: 0 }, isImperial);
+  const distances = jogDistancesWithinLimits({ x: getAxisTravel('X') * xDirection, y: getAxisTravel('Y') * yDirection, z: 0 }, isImperial);
   if (!distances) return;
   const feedRateFormatted = formatFeedRateForCommand(props.feedRate);
   const command = `$J=${unitsCode} G91 X${formatStepForCommand(distances.X!)} Y${formatStepForCommand(distances.Y!)} F${feedRateFormatted}`;
