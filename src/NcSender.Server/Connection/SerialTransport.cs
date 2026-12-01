@@ -63,8 +63,7 @@ public class SerialTransport : IConnectionTransport
 
             try
             {
-                if (port.IsOpen)
-                    port.Close();
+                NcSender.Server.Usb.SerialPorts.Release(port);
             }
             catch { /* best effort */ }
 

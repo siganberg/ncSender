@@ -162,7 +162,7 @@ public sealed class UsbAccessoryLink : IHostedService, IDisposable
     }
 
     // Peers that answer "status" with their state line.
-    private static readonly HashSet<string> StatePolled = new(StringComparer.OrdinalIgnoreCase) { "xio" };
+    private static readonly HashSet<string> StatePolled = new(StringComparer.OrdinalIgnoreCase) { "xio", "ncrapidchange" };
     internal const int StateQuietMs = 3000;
 
     /// <summary>True when this peer should be asked for its state: nothing from it for a while.</summary>
@@ -257,7 +257,14 @@ public sealed class UsbAccessoryLink : IHostedService, IDisposable
     {
         var tag = "@" + peer + " ";
         var payload = line.StartsWith(tag, StringComparison.OrdinalIgnoreCase) ? line[tag.Length..] : line;
-        return payload.StartsWith("status ", StringComparison.Ordinal) || payload.StartsWith("in ", StringComparison.Ordinal)
+        if (payload.StartsWith("status ", StringComparison.Ordinal) || payload.StartsWith("in ", StringComparison.Ordinal))
+            return payload;
+        // The RapidChangeATC Air reports its sensors as a state frame
+        // ("1:E:41:R") on every edge; without it a cabled board's sensors were
+        // only seen when a screen asked.
+        return peer.Equals(NcSender.Server.Accessories.NcRapidChange.Id, StringComparison.OrdinalIgnoreCase)
+               && (NcSender.Server.Dongle.DongleDeviceService.FrameBits(payload) is not null
+                   || payload == NcSender.Server.Dongle.DongleDeviceService.SleepLine)   // resting: sensors off
             ? payload : null;
     }
 
@@ -287,7 +294,7 @@ public sealed class UsbAccessoryLink : IHostedService, IDisposable
 
         _leases.Release(link.Port);
         _devices?.SetWiredSender(link.Peer, null);
-        try { if (link.Serial.IsOpen) link.Serial.Close(); } catch { }
+        try { NcSender.Server.Usb.SerialPorts.Release(link.Serial); } catch { }
         try { link.Serial.Dispose(); } catch { }
         lock (link.Gate)
         {

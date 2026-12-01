@@ -34,6 +34,11 @@ public static class NcRapidChange
     private const int ReadTimeoutMs = 900;
     // A change is written to flash on the device before it answers.
     private const int WriteTimeoutMs = 2500;
+    private const string Resting = "The RapidChangeATC Air is in low power. Wake it to read its settings.";
+    // What was last read, for when it rests and is not asked.
+    private static bool _lastHasCover;
+    private static (bool Tls, bool Ir) _lastEnabled = (true, true);
+    private const int WakeAnswerMs = 5000;   // at rest it listens once every 2 s
     private const string NoAnswer = "The RapidChangeATC Air did not answer. Check that it is on, and paired or cabled.";
 
     private static async Task<string> AskAsync(AccessoryService svc, string command, string prefix, int timeoutMs)
@@ -75,6 +80,14 @@ public static class NcRapidChange
             ? payload : null;
     }
 
+    /// <summary>A state frame of any kind ("2:S:41:R", tagged or not): the board is awake and reading its sensors.</summary>
+    internal static bool IsAwakeFrame(string line)
+    {
+        const string tag = "@" + Id + " ";
+        var payload = line.StartsWith(tag, StringComparison.OrdinalIgnoreCase) ? line[tag.Length..] : line;
+        return NcSender.Server.Dongle.DongleDeviceService.FrameBits(payload) is not null;
+    }
+
     // frame: "2:S:41:R" (bit0 = tool setter, bit1 = IR beam) or "$SLEEP"; cover: "$COVER:1 open".
     internal static RapidChangeState ParseState(string frame, string cover)
     {
@@ -93,8 +106,41 @@ public static class NcRapidChange
         var move = ParseInt(await AskAsync(svc, "$MOVE", "$MOVE:", ReadTimeoutMs).ConfigureAwait(false), "$MOVE:");
         var inv = ParseInvert(await AskAsync(svc, "$INV", "$INV:", ReadTimeoutMs).ConfigureAwait(false));
         var filter = ParseInt(await AskAsync(svc, "$FILTER", "$FILTER:", ReadTimeoutMs).ConfigureAwait(false), "$FILTER:");
+        var en = await ReadEnabledAsync(svc).ConfigureAwait(false);
+        // "$HIB" -> "$HIB:<min>"; no answer on a firmware without hibernation.
+        var hib = await svc.QueryPeerAsync(Id, "$HIB",
+            l => l.StartsWith("$HIB:", StringComparison.Ordinal), ReadTimeoutMs).ConfigureAwait(false);
         return new RapidChangeSettings(ParseHasCover(cover), front.Open, front.Close, back.Open, back.Close,
-                                       move, inv.Tls, inv.Ir, filter);
+                                       move, inv.Tls, inv.Ir, filter, en?.Tls, en?.Ir, ParseHibernateMin(hib));
+    }
+
+    /// <summary>
+    /// Which sensors are in use: "$EN" answers "$EN:&lt;tls&gt;:&lt;ir&gt;" (1 = enabled).
+    /// Not every changer has a tool setter or an IR beam; one turned off always
+    /// reads idle. Null on a firmware without the setting: both are in use.
+    /// </summary>
+    public static async Task<(bool Tls, bool Ir)?> ReadEnabledAsync(AccessoryService svc)
+    {
+        var reply = await svc.QueryPeerAsync(Id, "$EN",
+            l => l.StartsWith("$EN:", StringComparison.Ordinal), ReadTimeoutMs).ConfigureAwait(false);
+        return ParseEnabled(reply);
+    }
+
+    internal const int HibernateMaxMin = 10080;
+
+    // "$HIB:240" -> 240; null for no answer or anything else.
+    internal static int? ParseHibernateMin(string? reply) =>
+        reply is not null && reply.StartsWith("$HIB:", StringComparison.Ordinal)
+        && int.TryParse(reply["$HIB:".Length..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var min)
+        && min is >= 0 and <= HibernateMaxMin ? min : null;
+
+    // "$EN:1:0" -> (true, false); null for no answer or anything else.
+    internal static (bool Tls, bool Ir)? ParseEnabled(string? reply)
+    {
+        var parts = reply?.Split(':');
+        if (parts is not { Length: 3 } || parts[0] != "$EN") return null;
+        var (tls, ir) = (parts[1].Trim(), parts[2].Trim());
+        return tls is "0" or "1" && ir is "0" or "1" ? (tls == "1", ir == "1") : null;
     }
 
     // "$COVER:1 open" -> true.
@@ -138,6 +184,7 @@ public static class NcRapidChange
             return "A servo needs both its open and its closed position";
         if (req.MoveMs is < MoveMinMs or > MoveMaxMs) return $"Travel time must be {MoveMinMs} to {MoveMaxMs} ms";
         if (req.FilterMs is < 0 or > FilterMaxMs) return $"The filter must be 0 to {FilterMaxMs} ms";
+        if (req.HibernateMin is < 0 or > HibernateMaxMin) return $"Hibernate after must be 0 to {HibernateMaxMin} minutes";
         return null;
     }
 
@@ -164,6 +211,16 @@ public static class NcRapidChange
             var ir = req.InvertIr ?? cur.Ir;
             await AskAsync(svc, $"$INV:{(tls ? 1 : 0)}:{(ir ? 1 : 0)}", "$INV:", WriteTimeoutMs).ConfigureAwait(false);
         }
+        if (req.EnableTls is not null || req.EnableIr is not null)
+        {
+            var cur = await ReadEnabledAsync(svc).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("This RapidChangeATC Air's firmware cannot turn a sensor off. Update it from Accessories.");
+            var tls = req.EnableTls ?? cur.Tls;
+            var ir = req.EnableIr ?? cur.Ir;
+            await AskAsync(svc, $"$EN:{(tls ? 1 : 0)}:{(ir ? 1 : 0)}", "$EN:", WriteTimeoutMs).ConfigureAwait(false);
+        }
+        if (req.HibernateMin is { } hibMin)
+            await AskAsync(svc, $"$HIB:{N(hibMin)}", "$HIB:", WriteTimeoutMs).ConfigureAwait(false);
         if (req.FilterMs is { } filter)
             await AskAsync(svc, $"$FILTER:{N(filter)}", "$FILTER:", WriteTimeoutMs).ConfigureAwait(false);
 
@@ -204,20 +261,39 @@ public static class NcRapidChange
         static IResult Unreachable(string message) =>
             Results.Json(new ApiError(message), NcSenderJsonContext.Default.ApiError, statusCode: 503);
 
-        app.MapGet(root + "/state", async (AccessoryService svc) =>
+        app.MapGet(root + "/state", async (AccessoryService svc, RapidChangePower power) =>
         {
+            // Resting over the radio: nothing is asked. It listens once every
+            // two seconds and holds only a few lines, so a page polling it
+            // would push a real command (a wake) out.
+            if (!power.CanAsk) return Results.Ok(new RapidChangeState(false, false, false, _lastHasCover, false));
             var state = await ReadStateAsync(svc);
+            if (state is not null) _lastHasCover = state.HasCover;
             return state is null ? Unreachable(NoAnswer) : Results.Ok(state);
         });
 
-        app.MapGet(root + "/settings", async (AccessoryService svc) =>
+        // Which sensors are in use, for the toolbar's Pins list: one question, not the whole settings read.
+        app.MapGet(root + "/sensors", async (AccessoryService svc, RapidChangePower power) =>
         {
+            if (!power.CanAsk) return Results.Ok(new RapidChangeSensors(_lastEnabled.Tls, _lastEnabled.Ir));
+            var en = await ReadEnabledAsync(svc);
+            if (en is { } known) _lastEnabled = known;
+            return Results.Ok(new RapidChangeSensors(en?.Tls ?? true, en?.Ir ?? true));
+        });
+
+        // Settings are only answered reliably by a board that is awake: over
+        // the radio a resting one takes a few lines per poll and may drop the
+        // rest. Reading waits for a wake; a change wakes it (for 30 s).
+        app.MapGet(root + "/settings", async (AccessoryService svc, RapidChangePower power) =>
+        {
+            if (!power.CanAsk) return Unreachable(Resting);
             try { return Results.Ok(await ReadSettingsAsync(svc)); }
             catch (InvalidOperationException ex) { return Unreachable(ex.Message); }
         });
 
-        app.MapPost(root + "/settings", async (RapidChangeSettingsRequest req, AccessoryService svc) =>
+        app.MapPost(root + "/settings", async (RapidChangeSettingsRequest req, AccessoryService svc, RapidChangePower power) =>
         {
+            if (!power.CanAsk && !await power.EnsureAwakeAsync()) return Unreachable(NoAnswer);
             try { return Results.Ok(await UpdateAsync(svc, req)); }
             catch (InvalidOperationException ex) { return Results.BadRequest(new ApiError(ex.Message)); }
         });
@@ -227,6 +303,30 @@ public static class NcRapidChange
             try { await ServoGoAsync(svc, req.Servo ?? "", req.Us); }
             catch (InvalidOperationException ex) { return Results.BadRequest(new ApiError(ex.Message)); }
             return Results.Ok();
+        });
+
+        // Wake from the page: awake for 30 s of idle, then it rests by itself.
+        app.MapPost(root + "/wake", async (RapidChangePower power) =>
+            await power.ManualWakeAsync() ? Results.Ok() : Unreachable(NoAnswer));
+
+        app.MapGet(root + "/power", (RapidChangePower power) => Results.Ok(power.Info()));
+        app.MapPost(root + "/quiet", async (RapidChangeQuietRequest req, RapidChangePower power) =>
+        {
+            try { await power.SetQuietAsync(req.Enabled, req.Start, req.Wake); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new ApiError(ex.Message)); }
+            return Results.Ok(power.Info());
+        });
+
+        // Deep sleep: off the air until its button is pressed. Only on battery;
+        // on a cable the board refuses ("$HIBERNATE:USB").
+        app.MapPost(root + "/hibernate", async (AccessoryService svc) =>
+        {
+            var reply = await svc.QueryPeerAsync(Id, "hibernate",
+                l => l.Contains("$HIBERNATE", StringComparison.Ordinal), WakeAnswerMs);
+            if (reply is null) return Unreachable(NoAnswer);
+            return reply.Contains("$HIBERNATE:USB", StringComparison.Ordinal)
+                ? Results.BadRequest(new ApiError("It only hibernates on battery. Unplug its USB cable first."))
+                : Results.Ok();
         });
 
         app.MapPost(root + "/cover", async (RapidChangeCoverRequest req, AccessoryService svc) =>

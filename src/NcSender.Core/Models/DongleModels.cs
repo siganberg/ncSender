@@ -117,10 +117,25 @@ public record AccessoryInputsState(List<bool> Inverted, List<bool> Triggered, Li
 public record RapidChangeState(bool Tls, bool Ir, bool CoverOpen, bool HasCover, bool Awake);
 /// <summary>RapidChangeATC Air settings, all kept on the device. Servo positions are pulse widths in microseconds.</summary>
 public record RapidChangeSettings(bool HasCover, int FrontOpenUs, int FrontCloseUs, int BackOpenUs, int BackCloseUs,
-                                  int MoveMs, bool InvertTls, bool InvertIr, int FilterMs);
+                                  int MoveMs, bool InvertTls, bool InvertIr, int FilterMs,
+                                  // Whether each sensor is fitted and used; null when the firmware predates the setting.
+                                  bool? EnableTls = null, bool? EnableIr = null,
+                                  // Minutes with no wake before it hibernates by itself (0 = never); null on older firmware.
+                                  int? HibernateMin = null);
+/// <summary>
+/// RapidChangeATC Air power saving. Hibernating: deep sleep, off the air until
+/// its button is pressed (or WakeAt, Unix ms, 0 = button only). Why is the
+/// board's own reason: host, button, nolink, nohost, idle, lowbatt, unpaired.
+/// Quiet*: the daily time ncSender hibernates it, "HH:mm" local.
+/// </summary>
+public record RapidChangePowerInfo(bool Hibernating, string? Why, long WakeAt, bool QuietEnabled, string QuietStart, string QuietWake);
+public record RapidChangeQuietRequest(bool Enabled, string? Start, string? Wake);
+/// <summary>RapidChangeATC Air: which of its two sensors are in use.</summary>
+public record RapidChangeSensors(bool Tls, bool Ir);
 /// <summary>Only the fields present are changed. A servo needs both of its positions.</summary>
 public record RapidChangeSettingsRequest(bool? HasCover, int? FrontOpenUs, int? FrontCloseUs, int? BackOpenUs, int? BackCloseUs,
-                                         int? MoveMs, bool? InvertTls, bool? InvertIr, int? FilterMs);
+                                         int? MoveMs, bool? InvertTls, bool? InvertIr, int? FilterMs,
+                                         bool? EnableTls = null, bool? EnableIr = null, int? HibernateMin = null);
 /// <summary>Move one cover servo ("F" front, "B" back) to a pulse width now, for calibration.</summary>
 public record RapidChangeServoGoRequest(string Servo, int Us);
 public record RapidChangeCoverRequest(bool Open);

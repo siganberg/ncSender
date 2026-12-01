@@ -261,7 +261,11 @@
         <div class="modal-toolbar">
           <!-- Find & Replace -->
           <div class="find-replace-container">
-            <div class="find-row">
+            <!-- Find: the field carries its own icon, match count and clear. -->
+            <div class="find-field">
+              <svg class="find-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+              </svg>
               <input
                 type="text"
                 v-model="findQuery"
@@ -271,43 +275,53 @@
                 @keydown.shift.enter.prevent="goToPreviousFind"
                 class="find-input"
               />
-              <button
-                @click="findCaseSensitive = !findCaseSensitive; onFindInput()"
-                :class="['find-option-btn', { active: findCaseSensitive }]"
-                title="Match Case (Alt+C)"
-              >Aa</button>
-              <button
-                @click="findWholeWord = !findWholeWord; onFindInput()"
-                :class="['find-option-btn', { active: findWholeWord }]"
-                title="Match Whole Word (Alt+W)"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                  <path d="M1 3.5a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 0 1h-1a.5.5 0 0 1-.5-.5zm0 4a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 0 1h-1a.5.5 0 0 1-.5-.5zm0 4a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 0 1h-1a.5.5 0 0 1-.5-.5zm12-8a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 0 1h-1a.5.5 0 0 1-.5-.5zm0 4a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 0 1h-1a.5.5 0 0 1-.5-.5zm0 4a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 0 1h-1a.5.5 0 0 1-.5-.5zM4.5 6h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1zm0 3h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1z"/>
-                </svg>
-              </button>
-              <button
-                @click="findUseRegex = !findUseRegex; onFindInput()"
-                :class="['find-option-btn', { active: findUseRegex }]"
-                title="Use Regular Expression (Alt+R)"
-              >.*</button>
-              <span class="find-results">{{ findResultText }}</span>
-              <button @click="goToPreviousFind" :disabled="findMatches.length === 0" class="find-nav-btn" title="Previous Match (Shift+Enter)">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
-                  <path fill-rule="evenodd" d="M8 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L7.5 2.707V14.5a.5.5 0 0 0 .5.5z"/>
-                </svg>
-              </button>
-              <button @click="goToNextFind" :disabled="findMatches.length === 0" class="find-nav-btn" title="Next Match (Enter)">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
-                  <path fill-rule="evenodd" d="M8 1a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L7.5 13.293V1.5A.5.5 0 0 1 8 1z"/>
-                </svg>
-              </button>
-              <button v-if="findQuery" @click="clearFind" class="find-clear-btn" title="Clear">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
-                  <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8 2.146 2.854Z"/>
+              <span v-if="findResultText" class="find-results">{{ findResultText }}</span>
+              <button v-if="findQuery" @click="clearFind" class="find-clear-btn" title="Clear" aria-label="Clear">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6 6 18" />
                 </svg>
               </button>
             </div>
-            <div v-if="!isProgramRunning" class="replace-row">
+            <div class="find-actions">
+              <!-- How to match: one joined group, lit when on. -->
+              <div class="find-options" role="group">
+                <button
+                  @click="findCaseSensitive = !findCaseSensitive; onFindInput()"
+                  :class="['find-option-btn', { active: findCaseSensitive }]"
+                  :aria-pressed="findCaseSensitive"
+                  title="Match Case (Alt+C)" aria-label="Match Case (Alt+C)"
+                >Aa</button>
+                <button
+                  @click="findWholeWord = !findWholeWord; onFindInput()"
+                  :class="['find-option-btn', { active: findWholeWord }]"
+                  :aria-pressed="findWholeWord"
+                  title="Match Whole Word (Alt+W)" aria-label="Match Whole Word (Alt+W)"
+                ><span class="find-option-word">ab</span></button>
+                <button
+                  @click="findUseRegex = !findUseRegex; onFindInput()"
+                  :class="['find-option-btn', { active: findUseRegex }]"
+                  :aria-pressed="findUseRegex"
+                  title="Use Regular Expression (Alt+R)" aria-label="Use Regular Expression (Alt+R)"
+                >.*</button>
+              </div>
+              <div class="find-nav" role="group">
+                <button @click="goToPreviousFind" :disabled="findMatches.length === 0" class="find-nav-btn" title="Previous Match (Shift+Enter)" aria-label="Previous Match (Shift+Enter)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 15 6-6 6 6" />
+                  </svg>
+                </button>
+                <button @click="goToNextFind" :disabled="findMatches.length === 0" class="find-nav-btn" title="Next Match (Enter)" aria-label="Next Match (Enter)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <!-- Replace: its two actions are named, not drawn. -->
+            <div v-if="!isProgramRunning" class="find-field">
+              <svg class="find-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7h11" /><path d="m12 4 3 3-3 3" /><path d="M20 17H9" /><path d="m12 14-3 3 3 3" />
+              </svg>
               <input
                 type="text"
                 v-model="replaceQuery"
@@ -315,17 +329,10 @@
                 @keydown.enter.prevent="replaceNext"
                 class="find-input"
               />
-              <button @click="replaceNext" :disabled="findMatches.length === 0" class="replace-btn" title="Replace (Enter)">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
-                  <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10z"/>
-                </svg>
-              </button>
-              <button @click="replaceAll" :disabled="findMatches.length === 0" class="replace-btn" title="Replace All">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
-                  <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10z"/>
-                  <path d="M2 6a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm6 0a2 2 0 1 1 4 0 2 2 0 0 1-4 0z"/>
-                </svg>
-              </button>
+            </div>
+            <div v-if="!isProgramRunning" class="find-actions">
+              <button @click="replaceNext" :disabled="findMatches.length === 0" class="replace-btn" title="Replace (Enter)">Replace</button>
+              <button @click="replaceAll" :disabled="findMatches.length === 0" class="replace-btn replace-btn--all" title="Replace All">Replace All</button>
             </div>
           </div>
           <!-- Modal Actions -->
@@ -3270,111 +3277,71 @@ h2 {
   align-items: flex-start;
 }
 
-/* Find & Replace Container */
+/* Find & Replace: two rows on one grid, so both fields line up and the
+   actions sit in one column. Everything is 44px high, for a finger. */
 .find-replace-container {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
   min-width: 400px;
 }
 
-.find-row,
-.replace-row {
+.find-field {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
+  height: 44px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.find-field:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+
+.find-field-icon {
+  width: 20px;
+  height: 20px;
+  margin-left: 14px;
+  flex: none;
+  color: var(--color-text-secondary);
 }
 
 .find-input {
   flex: 1;
-  min-width: 200px;
-  padding: 8px 12px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-small);
+  min-width: 0;
+  height: 100%;
+  padding: 0 12px;
+  background: transparent;
+  border: none;
   color: var(--color-text-primary);
-  font-size: 0.9rem;
+  font-size: 1.05rem;
   outline: none;
-}
-
-.find-input:focus {
-  border-color: var(--color-accent);
 }
 
 .find-input::placeholder {
   color: var(--color-text-secondary);
 }
 
-.find-option-btn {
-  padding: 6px 8px;
-  background: transparent;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-small);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 500;
-  min-width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s ease;
-}
-
-.find-option-btn:hover {
-  background: var(--color-surface);
-  color: var(--color-text-primary);
-  border-color: var(--color-text-secondary);
-}
-
-.find-option-btn.active {
-  background: var(--color-accent);
-  color: white;
-  border-color: var(--color-accent);
-}
-
-.find-option-btn svg {
-  width: 14px;
-  height: 14px;
-}
-
 .find-results {
-  font-size: 0.8rem;
+  flex: none;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
   white-space: nowrap;
-  padding: 0 8px;
-  min-width: 70px;
-}
-
-.find-nav-btn {
-  padding: 6px;
-  background: transparent;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-small);
-  color: var(--color-text-primary);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s ease;
-  height: 32px;
-  width: 32px;
-}
-
-.find-nav-btn:hover:not(:disabled) {
-  background: var(--color-surface);
-  border-color: var(--color-accent);
-}
-
-.find-nav-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+  padding: 0 4px;
 }
 
 .find-clear-btn {
-  padding: 6px;
+  flex: none;
+  width: 40px;
+  height: 100%;
+  padding: 0;
   background: transparent;
   border: none;
   color: var(--color-text-secondary);
@@ -3382,41 +3349,123 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+}
+
+.find-clear-btn svg {
+  width: 18px;
+  height: 18px;
 }
 
 .find-clear-btn:hover {
   color: var(--color-text-primary);
 }
 
-.replace-btn {
-  padding: 6px 10px;
-  background: var(--color-surface);
+.find-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Joined groups: the match options, and previous / next. */
+.find-options,
+.find-nav {
+  display: flex;
+  height: 44px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-small);
-  color: var(--color-text-primary);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+.find-option-btn,
+.find-nav-btn {
+  width: 48px;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
   cursor: pointer;
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  transition: all 0.15s ease;
-  height: 32px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.find-option-btn:first-child,
+.find-nav-btn:first-child {
+  border-left: none;
+}
+
+.find-option-btn:hover,
+.find-nav-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  color: var(--color-text-primary);
+}
+
+.find-option-btn.active {
+  background: var(--color-accent);
+  color: #fff;
+}
+
+/* Whole word: the letters, boxed in at both ends. */
+.find-option-word {
+  padding: 0 3px 1px;
+  border: 2px solid currentColor;
+  border-top: none;
+  border-radius: 0 0 3px 3px;
+  line-height: 1.1;
+}
+
+.find-nav-btn {
+  color: var(--color-text-primary);
+}
+
+.find-nav-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.find-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.replace-btn {
+  height: 44px;
+  padding: 0 18px;
+  flex: 1;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.replace-btn--all {
+  background: var(--color-accent);
+  border-color: transparent;
+  color: #fff;
 }
 
 .replace-btn:hover:not(:disabled) {
-  background: var(--color-surface-muted);
   border-color: var(--color-accent);
+  filter: brightness(1.08);
 }
 
 .replace-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
-}
-
-.replace-btn svg {
-  width: 14px;
-  height: 14px;
 }
 
 /* Legacy search box - kept for compatibility */

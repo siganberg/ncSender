@@ -49,6 +49,10 @@ public sealed class NcProbeRouter : INcProbeSource, IHostedService, IDisposable
     private CancellationTokenSource? _cts;
     private Task? _scanTask;
 
+    // Someone waiting for the probe's answer to a command sent down the cable.
+    private sealed record Waiter(Func<string, bool> Match, TaskCompletionSource<string?> Reply);
+    private readonly List<Waiter> _waiters = new();
+
     public bool UsbActive => _usbPort is { IsOpen: true };
 
     public event Action<string>? MessageReceived;
@@ -196,7 +200,7 @@ public sealed class NcProbeRouter : INcProbeSource, IHostedService, IDisposable
             {
                 if (sp is not null && (sp != _usbPort))
                 {
-                    try { if (sp.IsOpen) sp.Close(); } catch { }
+                    try { NcSender.Server.Usb.SerialPorts.Release(sp); } catch { }
                     sp.Dispose();
                 }
             }
@@ -289,8 +293,12 @@ public sealed class NcProbeRouter : INcProbeSource, IHostedService, IDisposable
             _usbPortPath = null;
         }
         if (old is null) return;
+        lock (_waiters)
+        {
+            foreach (var waiter in _waiters) waiter.Reply.TrySetResult(null);
+        }
         try { old.DataReceived -= OnUsbData; } catch { }
-        try { if (old.IsOpen) old.Close(); } catch { }
+        try { NcSender.Server.Usb.SerialPorts.Release(old); } catch { }
         try { old.Dispose(); } catch { }
         _logger.LogInformation("NCPROBE USB released ({Port}, reason: {Reason}) — falling back to wireless", oldPath, reason);
         FireConnectivity(false);
@@ -318,7 +326,7 @@ public sealed class NcProbeRouter : INcProbeSource, IHostedService, IDisposable
                 else
                 {
                     _usbRxBuf.Add(c);
-                    if (_usbRxBuf.Count > 512) _usbRxBuf.Clear();  // overflow safety
+                    if (_usbRxBuf.Count > 4096) _usbRxBuf.Clear();  // overflow safety
                 }
             }
         }
@@ -329,8 +337,64 @@ public sealed class NcProbeRouter : INcProbeSource, IHostedService, IDisposable
         }
     }
 
-    private void HandleUsbLine(string line)
+    /// <summary>
+    /// Sends one line down the probe's cable and waits for the first line that
+    /// matches: version, licence, battery. This router holds the probe's port,
+    /// so the Accessories page reaches a cabled probe through here. Null when
+    /// the probe is not on a cable, or nothing matched in time.
+    /// </summary>
+    public async Task<string?> QueryUsbAsync(string payload, Func<string, bool> match, int timeoutMs)
     {
+        var sp = _usbPort;
+        if (sp is not { IsOpen: true }) return null;
+
+        var waiter = new Waiter(match, new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously));
+        lock (_waiters) _waiters.Add(waiter);
+        try
+        {
+            try { sp.WriteLine(payload); }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "NcProbeRouter USB write failed for '{Cmd}'", payload);
+                CloseUsb("write failed");
+                return null;
+            }
+            var finished = await Task.WhenAny(waiter.Reply.Task, Task.Delay(timeoutMs)).ConfigureAwait(false);
+            return finished == waiter.Reply.Task ? await waiter.Reply.Task.ConfigureAwait(false) : null;
+        }
+        finally
+        {
+            lock (_waiters) _waiters.Remove(waiter);
+        }
+    }
+
+    /// <summary>Sends one line down the probe's cable. False when it is not on one.</summary>
+    public bool SendUsb(string command)
+    {
+        var sp = _usbPort;
+        if (sp is not { IsOpen: true }) return false;
+        try { sp.WriteLine(command); return true; }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "NcProbeRouter USB write failed for '{Cmd}'", command);
+            CloseUsb("write failed");
+            return false;
+        }
+    }
+
+    internal void HandleUsbLine(string line)
+    {
+        if (line.Length == 0) return;
+        lock (_waiters)
+        {
+            foreach (var waiter in _waiters)
+            {
+                bool matched;
+                try { matched = waiter.Match(line); } catch { matched = false; }
+                if (matched) waiter.Reply.TrySetResult(line);
+            }
+        }
+
         // Only protocol frames — the XIAO shares this serial with LOGF debug
         // lines, so we filter to the "@nc3dair " (or older "@ncprobe ") prefix
         // that sendState() emits.

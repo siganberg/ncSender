@@ -52,13 +52,17 @@ public sealed class AccessoryService
     private readonly INcSenderUsbCatalog _usbCatalog;
     private readonly NcSender.Server.Usb.UsbAccessoryLink _usbLink;
     private readonly NcSender.Server.Dongle.InputInvertStore _inputInvert;
+    // Holds the 3D probe's cable (it carries the probe's own traffic too).
+    private readonly NcSender.Server.Dongle.NcProbeRouter? _probeRouter;
 
     public AccessoryService(IDongleDeviceService dongle, IPendantManager pendant,
                             INcSenderUsbCatalog usbCatalog,
                             NcSender.Server.Usb.UsbAccessoryLink usbLink,
                             NcSender.Server.Dongle.InputInvertStore inputInvert,
-                            ILogger<AccessoryService> logger)
+                            ILogger<AccessoryService> logger,
+                            NcSender.Server.Dongle.NcProbeRouter? probeRouter = null)
     {
+        _probeRouter = probeRouter;
         _dongle = dongle;
         _pendant = pendant;
         _usbCatalog = usbCatalog;
@@ -184,10 +188,23 @@ public sealed class AccessoryService
                 // on a cable still reported Wireless. The host does reach these
                 // over the cable when one is present — that is the path a
                 // firmware update takes — so report what is actually there.
-                var wired = _usbLink.IsConnected(def.PeerName);
+                var wired = IsCabled(def.PeerName);
                 info.Transport = wired || HasCable(def.PeerName) ? "usb" : "wireless";
                 info.Connected = wired || (peer?.Connected ?? false);
-                if (info.Connected)
+                // A battery board resting in low power listens only every two
+                // seconds and holds a few lines: it is not asked. What it said
+                // the last time it was awake is shown instead.
+                var resting = !wired && peer?.LastMessage == NcSender.Server.Dongle.DongleDeviceService.SleepLine;
+                // Asked once all the same when nothing is known yet (after a
+                // server start): without its version no update can be offered.
+                if (info.Connected && resting && _lastKnown.TryGetValue(def.PeerName, out var known))
+                {
+                    info.CurrentVersion = known.Version;
+                    info.Licensed = def.LicenseProduct is null ? null : known.Licensed;
+                    info.DeviceId = known.DeviceId;
+                    ApplyBattery(info, peer);
+                }
+                else if (info.Connected)
                 {
                     info.CurrentVersion = await PeerVersionAsync(def.PeerName, ct).ConfigureAwait(false);
                     // Without this the row reports no licence at all, which the
@@ -198,6 +215,8 @@ public sealed class AccessoryService
                     // "unlicensed" from it is not something to act on.
                     info.Licensed = def.LicenseProduct is null ? null : lic.Licensed;
                     info.DeviceId = lic.DeviceId;
+                    if (info.CurrentVersion.Length > 0 || lic.Licensed is not null)
+                        _lastKnown[def.PeerName] = (info.CurrentVersion, lic.Licensed, lic.DeviceId);
                     ApplyBattery(info, peer);
                     info.CanPair = wired && CanPairByCable(def);
                     // On a cable alone no heartbeat arrives to carry the level.
@@ -408,12 +427,13 @@ public sealed class AccessoryService
     {
         if (!CanPairByCable(def))
             throw new InvalidOperationException($"{def.Name} cannot be paired from here.");
-        if (!_usbLink.IsConnected(def.PeerName!))
+        if (!IsCabled(def.PeerName!))
             throw new InvalidOperationException($"Connect the {def.Name} with a USB cable to pair it from here.");
         var radio = _dongle.RadioAttached;
         if (radio) await _dongle.OpenPairingAsync().ConfigureAwait(false);
         // SendAsync goes down the cable while the accessory is on one.
-        await _dongle.SendAsync(def.PeerName!, "$PAIR").ConfigureAwait(false);
+        if (OnProbeCable(def.PeerName!)) _probeRouter!.SendUsb("$PAIR");
+        else await _dongle.SendAsync(def.PeerName!, "$PAIR").ConfigureAwait(false);
         _logger.LogInformation("{Name} told to pair over its USB cable (radio window {Window})", def.Name, radio ? "opened" : "not opened: no radio attached");
         return radio;
     }
@@ -550,9 +570,20 @@ public sealed class AccessoryService
     }
 
     internal Task<string?> QueryPeerAsync(string peerName, string payload, Func<string, bool> match, int timeoutMs) =>
-        _usbLink.IsConnected(peerName)
-            ? _usbLink.QueryAsync(peerName, payload, match, timeoutMs)
-            : _dongle.QueryAsync(peerName, payload, match, timeoutMs);
+        _usbLink.IsConnected(peerName) ? _usbLink.QueryAsync(peerName, payload, match, timeoutMs)
+        : OnProbeCable(peerName) ? _probeRouter!.QueryUsbAsync(payload, match, timeoutMs)
+        : _dongle.QueryAsync(peerName, payload, match, timeoutMs);
+
+    // The 3D probe's cable belongs to the probe router, not the accessory link.
+    private bool OnProbeCable(string peerName) =>
+        _probeRouter is { UsbActive: true } && peerName.Equals("nc3dair", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True while this accessory answers on a USB cable.</summary>
+    internal bool IsCabled(string peerName) => _usbLink.IsConnected(peerName) || OnProbeCable(peerName);
+
+    // Version and licence as last read from each peer, for when it rests.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Version, bool? Licensed, string DeviceId)> _lastKnown =
+        new(StringComparer.OrdinalIgnoreCase);
 
     private async Task<string> PeerVersionAsync(string peerName, CancellationToken ct)
     {
@@ -596,6 +627,13 @@ public sealed class AccessoryService
 
         if (def.PeerName is null)
             throw new InvalidOperationException($"{def.Name} cannot be activated");
+
+        // The RapidChangeATC Air takes its licence over the radio only while
+        // awake: wake it first (it rests again by itself).
+        if (def.Id == NcRapidChange.Id && !IsCabled(def.PeerName)
+            && await QueryPeerAsync(def.PeerName, $"wake:{RapidChangePower.ManualIdleSec}", NcRapidChange.IsAwakeFrame,
+                                    RapidChangePower.WakeTimeoutMs).ConfigureAwait(false) is null)
+            throw new InvalidOperationException($"{def.Name} did not wake up. Press its button, or connect it by USB, then try again.");
 
         // The relayed peers all speak the same line protocol.
         var reply = await QueryPeerAsync(def.PeerName, $"$LICENSE:SET {compact}",
@@ -698,6 +736,11 @@ public sealed class AccessoryService
                 info = new ReleaseInfo(version, url,
                     url.Length == 0 ? $"No asset named {assetPrefix}{version}.bin in the latest release" : null);
             }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // Nothing released yet for this device: no update, not a fault.
+                info = new ReleaseInfo("", "", null);
+            }
             catch (Exception ex)
             {
                 // Offline is the normal case for a machine in a workshop, so
@@ -706,7 +749,10 @@ public sealed class AccessoryService
                 _logger.LogDebug(ex, "Release check failed for {Id}", def.Id);
             }
 
-            _releaseCache[cacheKey] = (DateTime.UtcNow, info);
+            // "Nothing released yet" is not kept: a first release should show
+            // on the next check, not a quarter of an hour later.
+            if (info.Version.Length > 0 || info.Error is not null)
+                _releaseCache[cacheKey] = (DateTime.UtcNow, info);
             return info;
         }
         finally { _releaseLock.Release(); }

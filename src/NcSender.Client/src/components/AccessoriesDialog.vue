@@ -8,7 +8,7 @@
           <span class="acc-eyebrow">ncSender</span>
           <span class="acc-title">Accessories</span>
         </div>
-        <nav class="acc-nav" v-if="loading">
+        <nav class="acc-nav" v-if="loading && !accessories.length">
           <div v-for="n in 5" :key="n" class="acc-skel-row"><span class="acc-skel-bar"></span></div>
         </nav>
         <nav class="acc-nav" v-else>
@@ -69,7 +69,9 @@
                   <span class="acc-step-note">{{ s.note }}</span>
                 </div>
               </div>
-              <p class="acc-update-msg" :class="{ 'acc-update-msg--error': flashRow.state === 'error' }">{{ flashRow.message }}</p>
+              <!-- The ring and the steps already carry the percentage; a message that only repeats it is left out. -->
+              <p v-if="flashRow.state === 'error' || !/\d\s*%/.test(flashRow.message ?? '')"
+                 class="acc-update-msg" :class="{ 'acc-update-msg--error': flashRow.state === 'error' }">{{ flashRow.message }}</p>
               <p class="acc-update-warn">
                 {{ ui.keepPowered(flashRow.name) }}
                 <span class="acc-note-dim">{{ ui.flashSafety }}</span>
@@ -79,9 +81,10 @@
         </div>
 
         <template v-else>
-        <div class="acc-panel-header" v-if="loading">
-          <h2 class="acc-panel-title">{{ ui.title }}</h2>
-          <p class="acc-panel-sub">{{ ui.checking }}</p>
+        <!-- First read: one large spinner in the middle of the page. -->
+        <div class="acc-loading" v-if="loading" role="status">
+          <span class="acc-loading-spin" aria-hidden="true"></span>
+          <span class="acc-loading-text">{{ ui.checking }}</span>
         </div>
         <div class="acc-hero" v-else-if="selected">
           <div v-if="!roomy && selected.connected && selected.batteryPercent != null && selected.batteryState !== 'usb'"
@@ -100,11 +103,31 @@
             <div class="acc-chips">
               <span class="acc-chip" :class="statusClass">{{ statusText }}</span>
               <span v-if="selected.connected" class="acc-chip">{{ transportLabel(selected) }}</span>
+              <!-- The RapidChangeATC Air rests in low power until a tool change, or Wake. -->
+              <span v-if="rcPower" class="acc-chip" :class="rcPower.awake ? 'acc-status--ok' : 'acc-status--off'">
+                {{ rcPower.awake ? rapidChangeLabels.awake : rapidChangeLabels.lowPower }}
+              </span>
+              <span v-if="rcPower?.error" class="acc-chip acc-chip--low">{{ rcPower.error }}</span>
               <span v-if="!roomy && selected.connected && selected.batteryState" class="acc-chip"
                     :class="{ 'acc-chip--low': selected.batteryLow }">{{ batteryText(selected) }}</span>
               <span v-if="!roomy && selected.currentVersion" class="acc-chip">{{ ui.firmwareChip(selected.currentVersion) }}</span>
             </div>
           </div>
+          <!-- Deep sleep until its button is pressed; only offered on battery.
+               Held for a second, since ncSender cannot wake it again. -->
+          <button v-if="rcPower && selected.batteryState !== 'usb' && selected.batteryState !== 'charging'"
+                  class="btn acc-hero-btn acc-hero-btn--plain acc-hero-btn--hold"
+                  :disabled="rcPower.hibernating || rcPower.waking"
+                  @pointerdown="hibernateHoldStart" @pointerup="hibernateHoldCancel"
+                  @pointerleave="hibernateHoldCancel" @pointercancel="hibernateHoldCancel" @contextmenu.prevent>
+            <div class="acc-hold-fill" :style="{ width: `${hibernateHold}%` }"></div>
+            <span class="acc-btn-label">{{ rcPower.hibernating ? rapidChangeLabels.hibernating : rapidChangeLabels.hibernate }}</span>
+            <span v-if="!rcPower.hibernating" class="acc-hold-hint">Hold</span>
+          </button>
+          <button v-if="rcPower && !rcPower.awake" class="btn btn--primary acc-hero-btn"
+                  :disabled="rcPower.waking" @click="rcPower.wake?.()">
+            {{ rcPower.waking ? rapidChangeLabels.waking : rapidChangeLabels.wake }}
+          </button>
           <button v-if="selected.connected"
                   class="btn btn--primary acc-hero-btn"
                   :class="{ 'btn--idle': !selected.updateAvailable, 'btn--blocked': busy }"
@@ -123,12 +146,7 @@
           <input ref="fileInput" type="file" accept=".bin" class="acc-file" @change="onFilePicked" />
         </div>
 
-        <div class="acc-panel acc-panel--loading" v-if="loading">
-          <section class="acc-card"><div class="acc-skel-bar acc-skel-bar--wide"></div></section>
-          <section class="acc-card"><div class="acc-skel-bar acc-skel-bar--wide"></div></section>
-        </div>
-
-        <div class="acc-panel" :class="{ 'acc-panel--roomy': roomy }" v-else-if="selected">
+        <div class="acc-panel" :class="{ 'acc-panel--roomy': roomy }" v-if="!loading && selected">
           <!-- A device with little to set leads with its vitals in large
                tiles, so the page is filled instead of half empty. -->
           <div class="acc-tiles" v-if="roomy">
@@ -171,7 +189,7 @@
 
           <!-- The radio's own page owns pairing: the button that opens the
                window, and everything already paired to it. -->
-          <section class="acc-card" v-if="isDongle(selected.id) && selected.connected">
+          <section class="acc-card acc-card--grow" v-if="isDongle(selected.id) && selected.connected">
             <div class="acc-card-header">
               <h3 class="acc-card-title">{{ ui.pairedDevices }}</h3>
                 <button class="acc-pair-btn acc-pair-btn--inline" v-if="!pairing" :disabled="!dongleReady || busy"
@@ -427,6 +445,8 @@ import ToggleSwitch from './ToggleSwitch.vue';
 import RapidChangePanel from './RapidChangePanel.vue';
 import { getApiBaseUrl } from '../lib/api-base';
 import { api } from '../lib/api.js';
+import { accessoriesCache } from '../lib/accessories-cache';
+import { rapidChangePower } from '../lib/rapid-change-power';
 
 defineEmits(['close']);
 const baseUrl = getApiBaseUrl();
@@ -453,7 +473,8 @@ interface Accessory {
 }
 
 const loading = ref(true);
-const accessories = ref<Accessory[]>([]);
+// Starts from the last list read, so the menu shows before the devices answer.
+const accessories = ref<Accessory[]>(accessoriesCache.list as Accessory[]);
 const pairedNames = ref<string[]>([]);
 const flashing = reactive<Record<string, { percent: number; message: string; state?: 'done' | 'error' }>>({});
 
@@ -543,10 +564,37 @@ const subtitle = computed(() => {
   return 'Connected and up to date.';
 });
 
-// The RapidChangeATC Air fills the page with its own settings once it is
-// connected; every other page is short, so it gets a row of large tiles and
-// cards that share the remaining height.
-const roomy = computed(() => !(selected.value?.id === 'ncrapidchange' && selected.value.connected));
+// Every page has the same shape: a row of large tiles, then its cards.
+const roomy = computed(() => true);
+
+// Hibernate cannot be undone from here (only the board's button wakes it), so
+// the button is held for a second while it fills.
+const hibernateHold = ref(0);
+let hibernateRaf: number | null = null;
+let hibernateTimer: ReturnType<typeof setTimeout> | null = null;
+function hibernateHoldCancel() {
+  if (hibernateRaf !== null) { cancelAnimationFrame(hibernateRaf); hibernateRaf = null; }
+  if (hibernateTimer !== null) { clearTimeout(hibernateTimer); hibernateTimer = null; }
+  hibernateHold.value = 0;
+}
+function hibernateHoldStart() {
+  hibernateHoldCancel();
+  const startedAt = performance.now();
+  const tick = () => {
+    hibernateHold.value = Math.min(100, ((performance.now() - startedAt) / 1000) * 100);
+    if (hibernateRaf !== null) hibernateRaf = requestAnimationFrame(tick);
+  };
+  hibernateRaf = requestAnimationFrame(tick);
+  // The timer, not the animation, decides: a covered window pauses the animation.
+  hibernateTimer = setTimeout(() => {
+    hibernateHoldCancel();
+    rapidChangePower.hibernate?.();
+  }, 1000);
+}
+
+// Power state of the RapidChangeATC Air, once its panel has read it.
+const rcPower = computed(() =>
+  selected.value?.id === 'ncrapidchange' && selected.value.connected && rapidChangePower.awake != null ? rapidChangePower : null);
 
 const statusText = computed(() => {
   const a = selected.value;
@@ -657,6 +705,34 @@ const rapidChangeLabels: Record<string, string> = {
   reading: "Reading settings…",
   sensors: "Sensors",
   sensor: "Sensor",
+  hibernate: "Hibernate",
+  hibernating: "Hibernating…",
+  powerSaving: "Power saving",
+  hibernateAfter: "Hibernate after idle",
+  quiet: "Daily quiet time",
+  quietFrom: "Hibernate at",
+  quietWake: "Wake at",
+  powerSavingNote: "Hibernating switches it almost completely off. It comes back at the wake time, or when its button is pressed. Set idle to 0 to never hibernate by itself. The quiet time is only sent while ncSender is running, and never during a tool change or a job.",
+  hibernatingTitle: "Hibernating",
+  hibernatePress: "Press its button to wake it.",
+  hibernateWakesAt: "It wakes by itself at {time}, or when its button is pressed.",
+  hibernateConfirm: "Press again: only its button wakes it",
+  whyHost: "ncSender put it into hibernation.",
+  whyButton: "Its button was held to hibernate it.",
+  whyNolink: "It lost the Wireless Receiver for 30 minutes.",
+  whyNohost: "ncSender was not connected for 30 minutes.",
+  whyIdle: "It was not used for the idle time you set.",
+  whyLowbatt: "Its battery is low. Charge it.",
+  whyUnpaired: "It was not paired for 10 minutes.",
+  power: "Power",
+  lowPower: "Low power",
+  awake: "Awake",
+  wake: "Wake",
+  waking: "Waking…",
+  restingNote: "Resting to save its battery: the sensors are off. Wake it to test them or to change its settings. It wakes by itself for a tool change.",
+  awakeNote: "It goes back to low power after 30 seconds with no sensor change.",
+  wakeForSettings: "Wake it to see its settings.",
+  enabled: "Enabled",
   toolSetter: "Tool setter",
   irBeam: "IR beam",
   filter: "Glitch filter",
@@ -859,7 +935,7 @@ function nameFor(id: string | null) {
 async function load(checkUpdates = false) {
   try {
     const res = await fetch(`${baseUrl}/api/accessories${checkUpdates ? '?check=true' : ''}`);
-    if (res.ok) accessories.value = await res.json();
+    if (res.ok) { accessories.value = await res.json(); accessoriesCache.list = accessories.value; }
     const devRes = await fetch(`${baseUrl}/api/dongle/devices`);
     if (devRes.ok) {
       const list = await devRes.json();
@@ -1138,6 +1214,8 @@ onMounted(() => {
   const track = (ev: string, fn: (d: any) => void) => { offs.push(api.on(ev, fn)); };
 
   track('dongle:device-changed', refreshSoon);
+  // The radio closes its pairing window as soon as a device has paired.
+  track('dongle:pair-done', () => { if (pairing.value) endPairing(); refreshSoon(); });
   // A battery heartbeat ("0:H:12:B3648:P") changes its B field when the
   // device re-measures, about every 30 s; that is when the level can move.
   const lastBattery: Record<string, string> = {};
@@ -1148,6 +1226,10 @@ onMounted(() => {
     if (!b.startsWith('B') || lastBattery[d.name] === b) return;
     lastBattery[d.name] = b;
     refreshSoon();
+  });
+  // The Wireless I/O reports an input the moment it changes.
+  track('dongle:device-message', (d: any) => {
+    if (hostInputs.value && String(d?.name ?? '').toLowerCase() === selected.value?.id) pollInputs();
   });
   track('pendant:status-changed', refreshSoon);
 
@@ -1218,6 +1300,17 @@ onUnmounted(() => {
 /* A shape to look at while the first query runs. The list is queried live
    from the devices, so the first call is not instant — showing the layout
    immediately reads as loading rather than as a dialog that failed to open. */
+.acc-loading {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 22px;
+}
+.acc-loading-spin {
+  width: 84px; height: 84px; border-radius: 50%;
+  border: 6px solid var(--color-border); border-top-color: var(--color-accent);
+  animation: acc-spin 0.9s linear infinite;
+}
+.acc-loading-text { font-size: 1rem; color: var(--color-text-secondary); }
+@keyframes acc-spin { to { transform: rotate(360deg); } }
 .acc-skel-row { padding: 10px 12px; }
 .acc-skel-bar {
   display: block; height: 10px; width: 70%; border-radius: 4px;
@@ -1375,7 +1468,17 @@ onUnmounted(() => {
 }
 .acc-cols--roomy > :deep(*) { margin: 0; }
 .acc-cols--roomy > :deep(*:last-child:nth-child(odd)) { grid-column: 1 / -1; }
+/* The dust cover card grows with its servo settings, so it goes last, across
+   the full width, and the Device card takes its place beside the sensors. */
+.acc-cols--roomy > :deep(.rc-card--cover) { order: 1; grid-column: 1 / -1; }
+.acc-cols--roomy:has(.rc-card--cover) > :deep(*:last-child:nth-child(odd)) { grid-column: auto; }
+/* Same for the radio's list of paired devices, when there are other cards to put first. */
+.acc-cols--roomy > .acc-card--grow:not(:first-child:nth-last-child(2)) { order: 1; grid-column: 1 / -1; }
+.acc-cols--roomy:has(> .acc-card--grow:not(:first-child:nth-last-child(2))) > :deep(*:last-child:nth-child(odd)) { grid-column: auto; }
 .acc-cols--roomy :deep(.acc-card) { padding: 22px; }
+.acc-cols--roomy :deep(.rc-card) { padding: 22px; }
+.acc-cols--roomy :deep(.rc-card-title) { font-size: 1.25rem; }
+.acc-cols--roomy :deep(.rc-card-header) { margin-bottom: 16px; }
 .acc-cols--roomy :deep(.acc-card-title) { font-size: 1.25rem; }
 .acc-cols--roomy .acc-card-header { margin-bottom: 16px; }
 .acc-cols--roomy .acc-note { font-size: 1rem; line-height: 1.5; }
@@ -1387,7 +1490,8 @@ onUnmounted(() => {
 .acc-cols--roomy .acc-copy { flex-wrap: wrap; max-width: 100%; }
 .acc-cols--roomy .acc-value--mono { font-size: 1rem; }
 .acc-cols--roomy .acc-inputs { font-size: 1.05rem; }
-@media (max-width: 900px) {
+/* Narrow or portrait: one card per row. */
+@media (max-width: 900px), (orientation: portrait) {
   .acc-cols--roomy { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
 }
 
@@ -1570,6 +1674,17 @@ onUnmounted(() => {
 .acc-hero .acc-panel-title { font-size: 1.3rem; }
 .acc-hero-btn { position: relative; overflow: hidden; min-height: 44px; padding: 0 18px; }
 .acc-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Hold to confirm: the fill grows across the button for a second. */
+.acc-hero-btn--hold { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; touch-action: none; user-select: none; }
+.acc-hold-fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--color-accent) 55%, transparent); pointer-events: none; }
+.acc-hero-btn--hold .acc-btn-label, .acc-hold-hint { position: relative; }
+.acc-hold-hint { font-size: 0.6rem; font-weight: 500; color: var(--color-accent); opacity: 0.7; line-height: 1; pointer-events: none; }
+/* A second action in the page header: solid, but quieter than the primary one. */
+.acc-hero-btn--plain {
+  background: color-mix(in srgb, var(--color-text-secondary) 22%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-text-secondary) 30%, transparent);
+  color: var(--color-text-primary);
+}
 .acc-chip {
   padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap;
   background: color-mix(in srgb, var(--color-text-secondary) 16%, transparent); color: var(--color-text-primary);

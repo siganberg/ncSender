@@ -151,6 +151,18 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             return;
         }
 
+        // "$PAIR:DONE" — a device just paired, and the radio closed its pairing
+        // window by itself. Screens stop their countdown and the list is read again.
+        if (line.StartsWith("$PAIR:DONE", StringComparison.Ordinal))
+        {
+            _logger.LogInformation("A device paired; the pairing window is closed");
+            _ = RequestDevicesAsync();
+            _ = _broadcaster.Broadcast("dongle:pair-done",
+                new DongleDeviceChanged { Name = "", Connected = false },
+                NcSenderJsonContext.Default.DongleDeviceChanged);
+            return;
+        }
+
         // An untagged "$OTA:ACK" is the dongle answering about its OWN update.
         // Everything else it says untagged is either a command reply (handled by
         // whoever asked) or pendant traffic, so only the ack is claimed here.
@@ -189,7 +201,8 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             // Command replies ("$OK role 0 drawbar", "$ERR:…") carry no state.
             // Letting one replace the status line hid the device's fields from
             // DONGLE_WAIT (a sensor check) until the next status, up to 2 s.
-            if (!payload.StartsWith('$')) st.LastMessage = payload;
+            // "$SLEEP" is state too: the device is resting and its last frame no longer holds.
+            if (!payload.StartsWith('$') || payload == SleepLine) st.LastMessage = payload;
             if (justConnected) st.Battery.Clear();
             st.Battery.Observe(payload, now);
             st.WasConnected = true;
@@ -220,7 +233,9 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
         // A change of the device's own state= token (e.g. the dust boot's
         // moving -> expanded) is relayed straight away, past the throttle, so
         // a UI following it never misses where a move ended.
-        var state = StateToken(payload);
+        // The same goes for any sensor: an input edge or a changed state frame
+        // goes out at once, so a screen showing it never lags or misses a tap.
+        var state = ChangeKey(payload);
         long lastBc;
         bool stateChanged;
         lock (st)
@@ -236,6 +251,40 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
                 new DongleDeviceMessage { Name = name, Payload = payload },
                 NcSenderJsonContext.Default.DongleDeviceMessage);
         }
+    }
+
+    /// <summary>
+    /// What a payload says about the device's sensors and state, so a change
+    /// can be told from a repeat. Null when it says nothing about them.
+    ///   "in 2 1 in0=0 … seq=8"      an input edge: always new
+    ///   "1:E:41:R"                  a state frame: its leading digits
+    ///   "status in=00 out=2 state=home …"   its state=, in= and out= values
+    /// </summary>
+    /// <summary>What a battery device says as it goes to low power.</summary>
+    public const string SleepLine = "$SLEEP";
+
+    public static string? ChangeKey(string payload)
+    {
+        if (payload.StartsWith("in ", StringComparison.Ordinal)) return payload;
+        if (FrameBits(payload) is { } bits) return bits;
+        if (payload == SleepLine) return payload;
+        string? key = null;
+        foreach (var tok in payload.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            if (tok.StartsWith("state=", StringComparison.Ordinal)
+                || tok.StartsWith("in=", StringComparison.Ordinal)
+                || tok.StartsWith("out=", StringComparison.Ordinal))
+                key = key is null ? tok : key + " " + tok;
+        return key;
+    }
+
+    /// <summary>The leading digits of a state frame ("2:E:41:R" -> "2"), or null for any other line.</summary>
+    public static string? FrameBits(string payload)
+    {
+        var colon = payload.IndexOf(':');
+        if (colon is < 1 or > 3 || payload.Length < colon + 3) return null;
+        for (var i = 0; i < colon; i++)
+            if (!char.IsAsciiDigit(payload[i])) return null;
+        return char.IsAsciiLetterUpper(payload[colon + 1]) && payload[colon + 2] == ':' ? payload[..colon] : null;
     }
 
     // The value of a "state=<…>" token in a status payload, or null.
@@ -539,6 +588,13 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
     {
         value = 0;
         if (string.IsNullOrEmpty(line)) return false;
+        // "awake" is not a token: a state frame ("0:S:12:R") means the device
+        // is awake, "$SLEEP" or a rest poll ("$POLL:B3820") that it is not.
+        if (field == "awake")
+        {
+            if (FrameBits(line) is not null) { value = 1; return true; }
+            return line == SleepLine || line.StartsWith("$POLL", StringComparison.Ordinal);
+        }
         var key = field + "=";
         var i = 0;
         while ((i = line.IndexOf(key, i, StringComparison.Ordinal)) >= 0)

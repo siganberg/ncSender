@@ -81,6 +81,10 @@ public sealed class BatteryReading
     internal static string? Token(string payload)
     {
         var fields = payload.Trim().Split(':');
+        // A device resting in low power reports it with each poll instead:
+        // "$POLL:B3820" on battery, "$POLL:BC3840" on a cable.
+        if (fields.Length == 2 && fields[0] == "$POLL")
+            return fields[1].Length > 1 && fields[1][0] == 'B' ? fields[1][1..] : null;
         if (fields.Length < 5 || fields[1] != "H") return null;
         var b = fields[^2];
         return b.Length > 1 && b[0] == 'B' ? b[1..] : null;

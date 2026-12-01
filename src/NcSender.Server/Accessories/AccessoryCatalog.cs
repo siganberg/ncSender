@@ -118,12 +118,12 @@ public static class AccessoryCatalog
             Availability: "Not available", LicenseProduct: "ncZeroAir", Battery: true),
 
         // ncRapidChangeAir: the wireless board in a RapidChange ATC magazine
-        // (tool setter, IR beam, dust cover servos). Prototype. No release repo
-        // and no store product yet, so no update check and no activation: add
-        // ReleaseRepo and LicenseProduct "ncRapidChangeAir" when they exist.
+        // (tool setter, IR beam, dust cover servos). Prototype. Its releases
+        // also carry a factory image ("firmware_ncrapidchangeair_factory_v…"),
+        // which this prefix does not match: only the update image is offered.
         new AccessoryDefinition(NcRapidChange.Id, "RapidChangeATC Air",
-            "", "firmware_ncrapidchangeair_v", NcRapidChange.Id,
-            Availability: "Not available", Battery: true),
+            "siganberg/ncSender.ncRapidChangeAir.releases", "firmware_ncrapidchangeair_v", NcRapidChange.Id,
+            Availability: "Not available", LicenseProduct: "ncRapidChangeAir", Battery: true),
     };
 
     /// <summary>

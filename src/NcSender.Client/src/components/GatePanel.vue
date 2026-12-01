@@ -153,6 +153,10 @@ watch(stepIndex, () => { /* no-op */ });
   text-align: left;
 }
 
+/* A message that carries a picture is tall: the icon sits at the top, by
+   the first line, not halfway down the picture. */
+.gate-panel__content:has(.gate-panel__message svg, .gate-panel__message img) { align-items: flex-start; }
+
 .gate-panel__text {
   display: flex;
   flex-direction: column;
@@ -216,7 +220,7 @@ watch(stepIndex, () => { /* no-op */ });
   display: flex;
   flex-wrap: wrap;
   gap: var(--gap-sm);
-  justify-content: flex-end;
+  justify-content: center;
   padding-top: var(--gap-md);
   border-top: 1px solid var(--color-border);
 }

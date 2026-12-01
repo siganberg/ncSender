@@ -44,6 +44,9 @@ public class PluginCommandProcessor : ICommandProcessor
         _logger = logger;
     }
 
+    /// <summary>True when a RapidChangeATC Air is paired or cabled. Set by the DI factory.</summary>
+    public Func<bool>? RapidChangeInUse { get; set; }
+
     public async Task<CommandProcessorResult> ProcessAsync(string command, CommandProcessorContext context)
     {
         // --- Non-spinning tool guard (every source, plugins loaded or not) ---
@@ -236,6 +239,15 @@ public class PluginCommandProcessor : ICommandProcessor
                 context.Meta?.SourceId,
                 job is not null && job.Status == "running")) ?? 0;
             finalCommands.Add(ToolChangeSentinel.Start(toolChangeId));
+            // A RapidChangeATC Air rests in low power, its tool setter and tool
+            // sensor unpowered. Wake it and hold here until it says it is
+            // awake; if it never does, the wait turns into the operator pause
+            // (Continue / Abort), the same as a dust boot that did not move.
+            if (RapidChangeInUse?.Invoke() == true)
+            {
+                finalCommands.Add(new ProcessedCommand { Command = NcSender.Server.Accessories.RapidChangePower.WakeLine });
+                finalCommands.Add(new ProcessedCommand { Command = NcSender.Server.Accessories.RapidChangePower.WakeWaitLine });
+            }
         }
 
         foreach (var cmd in commands)

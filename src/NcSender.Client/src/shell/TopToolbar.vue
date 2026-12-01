@@ -117,6 +117,11 @@
                 <span class="pin-name">Door</span>
                 <span :class="['pin-led', { 'pin-led--active': getPinState('D') }]"></span>
               </div>
+              <!-- Inputs of connected accessories (RapidChangeATC Air, Wireless I/O). -->
+              <div v-for="pin in accessoryPins.list" :key="pin.key" class="pin-item">
+                <span class="pin-name">{{ pin.label }}</span>
+                <span :class="['pin-led', { 'pin-led--active': pin.triggered, 'pin-led--off': !pin.known }]"></span>
+              </div>
             </div>
           </div>
         </div>
@@ -188,6 +193,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { accessoryPins, watchAccessoryPins } from '../lib/accessory-pins';
+import { prefetchAccessories } from '../lib/accessories-cache';
+import { getApiBaseUrl } from '../lib/api-base';
 import { useAppStore } from '../composables/use-app-store';
 import GamepadDebugOverlay from '../features/controls/GamepadDebugOverlay.vue';
 import packageJson from '../../../package.json';
@@ -314,6 +322,9 @@ const isProbeTriggered = computed(() => {
 });
 
 // TLS pin state: Pn:T (server normalizes grblHAL P:1 → Pn:T)
+watchAccessoryPins();
+prefetchAccessories(getApiBaseUrl());
+
 const isTLSTriggered = computed(() => {
   const pnString = store.status.Pn || '';
   return pnString.includes('T');
@@ -630,6 +641,12 @@ const onVersionClick = () => {
   flex-shrink: 0;
   background: #28a745;
   box-shadow: 0 0 8px rgba(40, 167, 69, 0.8), 0 0 16px rgba(40, 167, 69, 0.4);
+}
+
+/* An accessory that is asleep or out of range: no state to show. */
+.pin-led--off {
+  background: var(--color-border);
+  box-shadow: none;
 }
 
 .pin-led--large {

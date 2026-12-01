@@ -147,6 +147,7 @@ public sealed class DongleOtaService : IDisposable
                 deviceName, firmware.Length, viaUsb ? "USB" : "wireless");
             try
             {
+                if (!viaUsb) await WakeForRadioAsync(deviceName);
                 await FlashInternalAsync(s, ct);
             }
             catch (Exception ex) when (viaUsb && !ct.IsCancellationRequested && CanRetryWireless(deviceName))
@@ -162,6 +163,7 @@ public sealed class DongleOtaService : IDisposable
                     "Wired update did not take — retrying wirelessly…");
                 DetachUsb(s);
                 s.ResetForRetry();
+                await WakeForRadioAsync(deviceName);
                 await FlashInternalAsync(s, ct);
             }
             _logger.LogInformation("[OTA {Name}] COMPLETE in {Secs:F1}s",
@@ -187,6 +189,24 @@ public sealed class DongleOtaService : IDisposable
             DetachUsb(s);
             _sessions.TryRemove(deviceName, out _);
         }
+    }
+
+    /// <summary>
+    /// A RapidChangeATC Air resting in low power has its radio off, and update
+    /// frames are not held for its next poll: an update over the radio only
+    /// works on a board that is awake. Plain "wake" (the long limit; the
+    /// firmware keeps itself awake for the transfer). Nothing is sent to a
+    /// board that does not answer.
+    /// </summary>
+    private async Task WakeForRadioAsync(string deviceName)
+    {
+        if (!string.Equals(deviceName, NcSender.Server.Accessories.NcRapidChange.Id, StringComparison.OrdinalIgnoreCase)) return;
+        var reply = await _dongle.QueryAsync(deviceName, "wake", NcSender.Server.Accessories.NcRapidChange.IsAwakeFrame,
+            NcSender.Server.Accessories.RapidChangePower.WakeTimeoutMs).ConfigureAwait(false);
+        if (reply is null)
+            throw new InvalidOperationException(
+                "RapidChangeATC Air did not wake up. Press its button, or connect it by USB, then try again.");
+        _logger.LogInformation("[OTA {Name}] awake, starting the transfer", deviceName);
     }
 
     /// <summary>
@@ -435,7 +455,7 @@ public sealed class DongleOtaService : IDisposable
         s.UsbPort = null;
         s.SendLine = null;
         if (sp is null) return;
-        try { if (sp.IsOpen) sp.Close(); } catch { }
+        try { NcSender.Server.Usb.SerialPorts.Release(sp); } catch { }
         try { sp.Dispose(); } catch { }
     }
 

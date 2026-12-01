@@ -995,15 +995,36 @@ public class CncEventBridge
         return (title, body);
     }
 
+    // The magazine's end cap with a ring pulsing on the wake button (the
+    // round one beside the USB port). One self-contained SVG, so it needs no
+    // stylesheet where the dialog draws it; 342,584 is the button in the picture.
+    private const string WakeButtonPicture =
+        "<svg viewBox=\"0 0 880 762\" role=\"img\" aria-label=\"The wake button, the round one beside the USB port\""
+        + " style=\"display:block;width:100%;max-width:440px;height:auto;margin:16px auto 0\">"
+        + "<image href=\"assets/accessories/rca-wake-button.webp\" width=\"880\" height=\"762\"/>"
+        + "<circle cx=\"342\" cy=\"584\" r=\"46\" fill=\"none\" stroke=\"#4096ff\" stroke-width=\"8\">"
+        + "<animate attributeName=\"r\" values=\"46;92\" dur=\"1.4s\" repeatCount=\"indefinite\"/>"
+        + "<animate attributeName=\"opacity\" values=\"0.9;0\" dur=\"1.4s\" repeatCount=\"indefinite\"/>"
+        + "<animate attributeName=\"stroke-width\" values=\"8;3\" dur=\"1.4s\" repeatCount=\"indefinite\"/></circle>"
+        + "<circle cx=\"342\" cy=\"584\" r=\"46\" fill=\"none\" stroke=\"#4096ff\" stroke-width=\"7\">"
+        + "<animate attributeName=\"opacity\" values=\"1;0.55;1\" dur=\"1.4s\" repeatCount=\"indefinite\"/></circle>"
+        + "</svg>";
+
     private async Task HandlePauseMessageAsync(string raw)
     {
         var (title, body) = ParsePauseMessage(raw);
 
         _logger.LogInformation("Operator pause from g-code: {Title}", title);
 
+        // A RapidChangeATC Air that did not wake: show where its button is.
+        var showWakeButton = title.EndsWith(NcSender.Server.Connection.DongleWait.DidNotWake, StringComparison.OrdinalIgnoreCase);
+        if (showWakeButton)
+            body = System.Net.WebUtility.HtmlEncode(body) + WakeButtonPicture;
+
         var chosen = await _gates.AskAsync(new GateOptions(
             Title: title,
             Message: body,
+            MessageHtml: showWakeButton,
             Variant: "warning",
             Buttons: new List<GateButton>
             {

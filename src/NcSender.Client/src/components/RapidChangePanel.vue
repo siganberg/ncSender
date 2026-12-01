@@ -7,35 +7,54 @@
   The same file serves both editions, so all text comes in through `labels`.
 -->
 <template>
-  <section v-if="!connected" class="rc-card">
+  <!-- Deep sleep: off the air, so it shows as not connected. Say why, and how to get it back. -->
+  <section v-if="!connected && power?.hibernating" class="rc-card">
+    <div class="rc-card-header"><h3 class="rc-card-title">{{ labels.hibernatingTitle }}</h3></div>
+    <p class="rc-note rc-note--flush rc-note--big">{{ whyText }}</p>
+    <p class="rc-note rc-note--big">{{ wakeText }}</p>
+  </section>
+  <section v-else-if="!connected" class="rc-card">
     <div class="rc-card-header"><h3 class="rc-card-title">{{ labels.settings }}</h3></div>
     <p class="rc-note rc-note--flush">{{ labels.connectFirst }}</p>
   </section>
 
-  <section v-else-if="!settings" class="rc-card">
-    <div class="rc-card-header"><h3 class="rc-card-title">{{ labels.settings }}</h3></div>
-    <p v-if="error" class="rc-msg">{{ error }}</p>
+  <section v-if="connected && !settings" class="rc-card">
+    <div class="rc-card-header">
+      <h3 class="rc-card-title">{{ labels.settings }}</h3>
+    </div>
+    <p v-if="resting" class="rc-note rc-note--flush">{{ labels.wakeForSettings }}</p>
+    <p v-else-if="error" class="rc-msg">{{ error }}</p>
     <p v-else class="rc-note rc-note--flush">{{ labels.reading }}</p>
   </section>
 
-  <template v-else>
+  <template v-if="connected && settings">
     <section class="rc-card">
-      <div class="rc-card-header"><h3 class="rc-card-title">{{ labels.sensors }}</h3></div>
+      <div class="rc-card-header">
+        <h3 class="rc-card-title">{{ labels.sensors }}</h3>
+      </div>
+      <p v-if="resting" class="rc-note rc-note--flush rc-note--below">{{ labels.restingNote }}</p>
       <table class="rc-inputs">
         <thead>
-          <tr><th>{{ labels.sensor }}</th><th>{{ labels.state }}</th><th>{{ labels.invert }}</th></tr>
+          <tr>
+            <th>{{ labels.sensor }}</th><th>{{ labels.state }}</th>
+            <th v-if="canDisable">{{ labels.enabled }}</th><th>{{ labels.invert }}</th>
+          </tr>
         </thead>
         <tbody>
           <tr v-for="s in sensors" :key="s.key">
             <td><span class="rc-input-name">{{ s.label }}</span></td>
             <td>
               <span class="rc-input-state">
-                <span :class="['rc-led', { 'rc-led--active': s.triggered, 'rc-led--unknown': state == null }]"></span>
-                {{ state == null ? '—' : s.triggered ? labels.triggered : labels.idle }}
+                <span :class="['rc-led', { 'rc-led--active': s.enabled && !!state?.awake && s.triggered, 'rc-led--unknown': state == null || !state.awake || !s.enabled }]"></span>
+                {{ state == null || !state.awake || !s.enabled ? '—' : s.triggered ? labels.triggered : labels.idle }}
               </span>
             </td>
+            <td v-if="canDisable">
+              <ToggleSwitch :model-value="s.enabled" :disabled="saving"
+                            @update:model-value="(v: boolean) => save({ [s.enableKey]: v })" />
+            </td>
             <td>
-              <ToggleSwitch :model-value="settings[s.key]" :disabled="saving"
+              <ToggleSwitch :model-value="settings[s.key]" :disabled="saving || !s.enabled"
                             @update:model-value="(v: boolean) => save({ [s.key]: v })" />
             </td>
           </tr>
@@ -57,7 +76,7 @@
       <p class="rc-note">{{ labels.sensorsNote }}</p>
     </section>
 
-    <section class="rc-card" :class="{ 'rc-card--tall': settings.hasCover }">
+    <section class="rc-card rc-card--cover" :class="{ 'rc-card--tall': settings.hasCover }">
       <div class="rc-card-header">
         <h3 class="rc-card-title">{{ labels.cover }}</h3>
         <div v-if="settings.hasCover" class="rc-actions">
@@ -115,6 +134,40 @@
       <p v-else class="rc-note">{{ labels.noCoverNote }}</p>
     </section>
 
+    <section class="rc-card">
+      <div class="rc-card-header"><h3 class="rc-card-title">{{ labels.powerSaving }}</h3></div>
+      <div v-if="settings.hibernateMin != null" class="rc-row rc-row--first">
+        <span class="rc-row-label">{{ labels.hibernateAfter }}<span class="rc-unit">min</span></span>
+        <div class="rc-step">
+          <button type="button" class="rc-step__btn" :aria-label="labels.decrease" :disabled="draft.hibernateMin <= 0"
+                  @pointerdown.prevent="hold('hibernateMin', -30)" @pointerup="release" @pointerleave="release"
+                  @pointercancel="release" @contextmenu.prevent>−</button>
+          <input class="rc-step__input" type="number" inputmode="numeric" :value="draft.hibernateMin"
+                 @change="typed('hibernateMin', $event)" />
+          <button type="button" class="rc-step__btn" :aria-label="labels.increase" :disabled="draft.hibernateMin >= 10080"
+                  @pointerdown.prevent="hold('hibernateMin', 30)" @pointerup="release" @pointerleave="release"
+                  @pointercancel="release" @contextmenu.prevent>+</button>
+        </div>
+      </div>
+      <template v-if="power">
+        <div class="rc-row" :class="{ 'rc-row--first': settings.hibernateMin == null }">
+          <span class="rc-row-label">{{ labels.quiet }}</span>
+          <ToggleSwitch :model-value="power.quietEnabled" @update:model-value="(v: boolean) => saveQuiet({ enabled: v })" />
+        </div>
+        <div v-if="power.quietEnabled" class="rc-row">
+          <span class="rc-row-label">{{ labels.quietFrom }}</span>
+          <input class="rc-time" type="time" :value="power.quietStart"
+                 @change="saveQuiet({ start: ($event.target as HTMLInputElement).value })" />
+        </div>
+        <div v-if="power.quietEnabled" class="rc-row">
+          <span class="rc-row-label">{{ labels.quietWake }}</span>
+          <input class="rc-time" type="time" :value="power.quietWake"
+                 @change="saveQuiet({ wake: ($event.target as HTMLInputElement).value })" />
+        </div>
+      </template>
+      <p class="rc-note">{{ labels.powerSavingNote }}</p>
+    </section>
+
     <p v-if="error" class="rc-msg">{{ error }}</p>
   </template>
 </template>
@@ -123,6 +176,9 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import ToggleSwitch from './ToggleSwitch.vue';
 import { getApiBaseUrl } from '../lib/api-base';
+import { api } from '../lib/api.js';
+import { setRapidChangeSensors } from '../lib/accessory-pins';
+import { rapidChangePower } from '../lib/rapid-change-power';
 
 const props = defineProps<{ connected: boolean; labels: Record<string, string> }>();
 
@@ -130,14 +186,19 @@ interface Settings {
   hasCover: boolean;
   frontOpenUs: number; frontCloseUs: number; backOpenUs: number; backCloseUs: number;
   moveMs: number; invertTls: boolean; invertIr: boolean; filterMs: number;
+  // Not every changer has both sensors. Missing on a firmware without the setting.
+  enableTls?: boolean | null; enableIr?: boolean | null;
+  // Minutes idle before it hibernates by itself (0 = never). Missing on older firmware.
+  hibernateMin?: number | null;
 }
+interface Power { hibernating: boolean; why: string | null; wakeAt: number; quietEnabled: boolean; quietStart: string; quietWake: string }
 interface State { tls: boolean; ir: boolean; coverOpen: boolean; hasCover: boolean; awake: boolean }
-type NumKey = 'frontOpenUs' | 'frontCloseUs' | 'backOpenUs' | 'backCloseUs' | 'moveMs' | 'filterMs';
+type NumKey = 'frontOpenUs' | 'frontCloseUs' | 'backOpenUs' | 'backCloseUs' | 'moveMs' | 'filterMs' | 'hibernateMin';
 type ServoId = 'F' | 'B';
 
 const LIMITS: Record<NumKey, [number, number]> = {
   frontOpenUs: [500, 2500], frontCloseUs: [500, 2500], backOpenUs: [500, 2500], backCloseUs: [500, 2500],
-  moveMs: [100, 5000], filterMs: [0, 50],
+  moveMs: [100, 5000], filterMs: [0, 50], hibernateMin: [0, 10080],
 };
 
 const root = `${getApiBaseUrl()}/api/accessories/ncrapidchange`;
@@ -149,12 +210,15 @@ const moving = ref(false);
 // What the steppers show. Servo positions stay here until Save positions;
 // the two times are sent a moment after the last change.
 const draft = reactive<Record<NumKey, number>>({
-  frontOpenUs: 0, frontCloseUs: 0, backOpenUs: 0, backCloseUs: 0, moveMs: 0, filterMs: 0,
+  frontOpenUs: 0, frontCloseUs: 0, backOpenUs: 0, backCloseUs: 0, moveMs: 0, filterMs: 0, hibernateMin: 0,
 });
 
+const canDisable = computed(() => settings.value?.enableTls != null && settings.value?.enableIr != null);
 const sensors = computed(() => [
-  { key: 'invertTls' as const, label: props.labels.toolSetter, triggered: !!state.value?.tls },
-  { key: 'invertIr' as const, label: props.labels.irBeam, triggered: !!state.value?.ir },
+  { key: 'invertTls' as const, enableKey: 'enableTls' as const, label: props.labels.toolSetter,
+    enabled: settings.value?.enableTls ?? true, triggered: !!state.value?.tls },
+  { key: 'invertIr' as const, enableKey: 'enableIr' as const, label: props.labels.irBeam,
+    enabled: settings.value?.enableIr ?? true, triggered: !!state.value?.ir },
 ]);
 const servos = computed(() => [
   { id: 'F' as ServoId, title: props.labels.frontServo, fields: [
@@ -192,7 +256,8 @@ async function call<T>(path: string, body?: unknown, quiet = false): Promise<T |
 
 function adopt(s: Settings) {
   settings.value = s;
-  (Object.keys(LIMITS) as NumKey[]).forEach((k) => { draft[k] = s[k]; });
+  (Object.keys(LIMITS) as NumKey[]).forEach((k) => { draft[k] = s[k] ?? 0; });
+  setRapidChangeSensors(s.enableTls ?? true, s.enableIr ?? true);
 }
 
 async function loadSettings(retry = false) {
@@ -280,6 +345,7 @@ function changed(key: NumKey, servo?: ServoId) {
     const patch: Partial<Settings> = {};
     if (draft.moveMs !== s.moveMs) patch.moveMs = draft.moveMs;
     if (draft.filterMs !== s.filterMs) patch.filterMs = draft.filterMs;
+    if (s.hibernateMin != null && draft.hibernateMin !== s.hibernateMin) patch.hibernateMin = draft.hibernateMin;
     if (Object.keys(patch).length) save(patch);
   }, 600);
 }
@@ -315,20 +381,108 @@ function hold(key: NumKey, step: number, servo?: ServoId) {
   }, 450);
 }
 
-// Live sensor and cover state while the page is open.
+// Live sensor and cover state while the page is open. The two sensors come
+// from the device the moment they change (onPushed); the poll is the fallback
+// and carries the cover state, which the device only reports when asked.
 let stateTimer: ReturnType<typeof setInterval> | null = null;
 let statePending = false;
+let pushes = 0;
 async function pollState() {
   if (statePending) return;
   statePending = true;
+  const before = pushes;
   try {
-    state.value = await call<State>('/state', undefined, true);
+    const polled = await call<State>('/state', undefined, true);
+    // A sensor change that arrived during the poll is newer than its answer.
+    state.value = before !== pushes && state.value
+      ? { ...polled, tls: state.value.tls, ir: state.value.ir }
+      : polled;
   } catch {
     state.value = null;
   } finally {
     statePending = false;
   }
 }
+// "2:E:41:R": bit 0 = tool setter, bit 1 = IR beam.
+function onPushed(msg: any) {
+  if (String(msg?.name ?? '').toLowerCase() !== 'ncrapidchange') return;
+  const payload = String(msg?.payload ?? '');
+  if (payload === '$SLEEP') {
+    if (state.value) state.value = { ...state.value, awake: false, tls: false, ir: false };
+    return;
+  }
+  const m = /^([0-3]):[A-Z]:/.exec(payload);
+  if (!m || !state.value) return;
+  if (!state.value.awake) { pollState(); return; }
+  const bits = Number(m[1]);
+  pushes++;
+  state.value = { ...state.value, tls: (bits & 1) !== 0, ir: (bits & 2) !== 0 };
+}
+let offPushed: (() => void) | null = null;
+// The board rests in low power with its sensors off. Opening this page does
+// not wake it: Wake does, and the board goes back to rest by itself after
+// 30 seconds with no sensor change.
+const resting = computed(() => state.value != null && !state.value.awake);
+// Hibernation and the daily quiet time. Read even while the board is offline:
+// a hibernating board is off the air, and this is what says so.
+const power = ref<Power | null>(null);
+async function loadPower() {
+  try { power.value = await call<Power>('/power', undefined, true); } catch { /* keep the last answer */ }
+}
+async function saveQuiet(patch: { enabled?: boolean; start?: string; wake?: string }) {
+  const p = power.value;
+  if (!p) return;
+  error.value = '';
+  try {
+    power.value = await call<Power>('/quiet', {
+      enabled: patch.enabled ?? p.quietEnabled, start: patch.start ?? p.quietStart, wake: patch.wake ?? p.quietWake,
+    });
+  } catch (e: any) {
+    error.value = e?.message ?? String(e);
+    loadPower();
+  }
+}
+const whyText = computed(() => {
+  const why = power.value?.why ?? '';
+  const key = 'why' + why.charAt(0).toUpperCase() + why.slice(1);
+  return props.labels[key] ?? '';
+});
+const wakeText = computed(() => {
+  const at = power.value?.wakeAt ?? 0;
+  if (!at) return props.labels.hibernatePress;
+  const time = new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return props.labels.hibernateWakesAt.replace('{time}', time);
+});
+
+// The state and the Wake button are shown in the page header (rapidChangePower).
+async function wake() {
+  rapidChangePower.waking = true;
+  rapidChangePower.error = '';
+  try {
+    await call('/wake', {});
+    await pollState();
+    if (!settings.value) loadSettings();
+  } catch (e: any) {
+    rapidChangePower.error = e?.message ?? String(e);
+  } finally {
+    rapidChangePower.waking = false;
+  }
+}
+// Deep sleep: off the air until its button is pressed, so it then shows offline.
+async function hibernate() {
+  rapidChangePower.hibernating = true;
+  rapidChangePower.error = '';
+  try {
+    await call('/hibernate', {});
+  } catch (e: any) {
+    rapidChangePower.error = e?.message ?? String(e);
+  } finally {
+    rapidChangePower.hibernating = false;
+  }
+}
+watch(() => state.value?.awake ?? null, (awake) => { rapidChangePower.awake = awake; }, { immediate: true });
+// Woken by something else (a tool change): read the settings it could not give at rest.
+watch(() => state.value?.awake, (awake) => { if (awake && !settings.value) loadSettings(true); });
 function stop() {
   if (stateTimer) { clearInterval(stateTimer); stateTimer = null; }
   if (timeTimer) { clearTimeout(timeTimer); timeTimer = null; }
@@ -336,19 +490,21 @@ function stop() {
 }
 function start() {
   stop();
+  rapidChangePower.error = '';
+  loadPower();
   if (!props.connected) { settings.value = null; state.value = null; return; }
-  loadSettings();
-  pollState();
+  // On a cable it answers at rest too; over the radio this waits for a wake.
+  pollState().then(() => { if (!resting.value || !settings.value) loadSettings(true); });
   let ticks = 0;
   stateTimer = setInterval(() => {
     pollState();
     // Settings that did not load are asked for again, slowly and off the log.
-    if (!settings.value && !saving.value && ++ticks % 5 === 0) loadSettings(true);
+    if (!settings.value && !saving.value && !resting.value && ++ticks % 5 === 0) loadSettings(true);
   }, 1000);
 }
 watch(() => props.connected, start);
-onMounted(start);
-onUnmounted(stop);
+onMounted(() => { rapidChangePower.wake = wake; rapidChangePower.hibernate = hibernate; offPushed = api.on('dongle:device-message', onPushed); start(); });
+onUnmounted(() => { rapidChangePower.wake = null; rapidChangePower.hibernate = null; rapidChangePower.awake = null; offPushed?.(); offPushed = null; stop(); });
 </script>
 
 <style scoped>
@@ -362,16 +518,29 @@ onUnmounted(stop);
 .rc-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rc-cover-state { font-size: 0.85rem; color: var(--color-text-secondary); margin-right: 4px; }
 
-.rc-inputs { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.rc-inputs th:nth-child(2), .rc-inputs td:nth-child(2) { width: 9.5rem; }
-.rc-inputs th:last-child, .rc-inputs td:last-child { width: 5rem; text-align: right; white-space: nowrap; }
-.rc-inputs th { text-align: left; padding: 0 0 8px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.02em; color: var(--color-text-secondary); text-transform: uppercase; }
-.rc-inputs td { padding: 12px 0; border-top: 1px solid var(--color-border); vertical-align: middle; }
-.rc-inputs td:last-child > * { display: inline-flex; }
+/* Columns size to their content and nothing wraps: the name takes what is left. */
+.rc-inputs { width: 100%; border-collapse: collapse; table-layout: auto; }
+.rc-inputs th, .rc-inputs td { white-space: nowrap; }
+.rc-inputs th:first-child, .rc-inputs td:first-child { width: 100%; }
+.rc-inputs th:not(:first-child), .rc-inputs td:not(:first-child) { padding-left: 16px; }
+.rc-inputs th:nth-child(n+3), .rc-inputs td:nth-child(n+3) { text-align: right; }
+.rc-inputs td:nth-child(n+3) > * { display: inline-flex; }
+.rc-inputs th { text-align: left; padding-top: 0; padding-bottom: 8px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.02em; color: var(--color-text-secondary); text-transform: uppercase; }
+.rc-inputs td { padding-top: 12px; padding-bottom: 12px; border-top: 1px solid var(--color-border); vertical-align: middle; }
 .rc-input-name { font-size: 0.95rem; font-weight: 500; color: var(--color-text-primary); }
-.rc-input-state { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--color-text-primary); }
+/* Wide enough for "Triggered", so the columns stay put when the state changes. */
+.rc-input-state { display: inline-flex; align-items: center; gap: 8px; min-width: 8rem; font-size: 0.9rem; color: var(--color-text-primary); }
 .rc-led { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; background: #28a745; box-shadow: 0 0 8px rgba(40, 167, 69, 0.8), 0 0 16px rgba(40, 167, 69, 0.4); }
 .rc-led--active { background: #dc3545; box-shadow: 0 0 10px rgba(220, 53, 69, 0.9), 0 0 20px rgba(220, 53, 69, 0.5); }
+.rc-power { display: flex; align-items: center; gap: 10px; }
+.rc-power-state { font-size: 0.9rem; font-weight: 600; color: var(--color-text-secondary); }
+.rc-note--below { margin-bottom: 12px; }
+.rc-note--big { font-size: 1rem; line-height: 1.5; }
+.rc-time {
+  height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--color-border);
+  background: var(--color-surface); color: var(--color-text-primary); font-family: inherit; font-size: 1rem;
+  font-variant-numeric: tabular-nums; color-scheme: dark light;
+}
 .rc-led--unknown { background: var(--color-border); box-shadow: none; }
 
 .rc-row {

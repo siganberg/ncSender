@@ -168,6 +168,7 @@ public static class ServerBuilder
             // must dispatch body lines through the full pipeline, otherwise
             // macro lines skip every plugin onBeforeCommand hook.
             inner.Pipeline = pipeline;
+            pipeline.RapidChangeInUse = () => sp.GetRequiredService<NcSender.Server.Accessories.RapidChangePower>().InUse;
             return pipeline;
         });
         builder.Services.AddSingleton<IPluginManager, PluginManager>();
@@ -178,6 +179,8 @@ public static class ServerBuilder
         builder.Services.AddSingleton<NcSender.Server.Dongle.InputInvertStore>();
         builder.Services.AddSingleton<NcSender.Server.Dongle.DongleOtaService>();
         builder.Services.AddSingleton<NcSender.Server.Accessories.AccessoryService>();
+        builder.Services.AddSingleton<NcSender.Server.Accessories.RapidChangePower>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<NcSender.Server.Accessories.RapidChangePower>());
         // NCPROBE: NcProbeRouter arbitrates between the wireless (ESP-NOW dongle)
         // source and a wired USB source; wired wins when present. It feeds
         // status only (battery, connection). The probe signal itself never goes

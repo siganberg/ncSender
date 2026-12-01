@@ -483,6 +483,26 @@ public partial class CncController : ICncController
                         // With `else` the plugin's own block decides what happens;
                         // the wait line goes out as the no-op comment it is.
                         if (dw.Else) _dongleElseWaitFailed = !arrived;
+                        else if (!arrived && _dongleDevices is not null && dw.MustArrive)
+                        {
+                            // The operator cannot wave this one through: each
+                            // Continue asks the accessory again, and the pause
+                            // comes back until it answers. Abort is the way out.
+                            var asked = 0;
+                            var flushed = false;
+                            while (!arrived)
+                            {
+                                if (await SendTranslatedLineAsync(entry, dw.PauseLine(), ++asked, ct) is null)
+                                {
+                                    flushed = true;      // aborted or reset while paused
+                                    break;
+                                }
+                                if (_lastDongleSend.TryGetValue(dw.Name, out var again))
+                                    await _dongleDevices.SendAsync(dw.Name, again);
+                                arrived = await WaitForDongleAsync(dw, ct);
+                            }
+                            if (flushed) continue;
+                        }
                         else if (!arrived && _dongleDevices is not null) toWrite = dw.PauseLine() + "\n";
                     }
 

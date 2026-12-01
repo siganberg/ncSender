@@ -134,7 +134,7 @@ public class PendantSerialHandler : IAsyncDisposable
             try
             {
                 port.DataReceived -= OnDataReceived;
-                if (port.IsOpen) port.Close();
+                NcSender.Server.Usb.SerialPorts.Release(port);
             }
             catch { /* best effort */ }
             port.Dispose();
@@ -371,7 +371,7 @@ public class PendantSerialHandler : IAsyncDisposable
             var port = _port;
             if (port is not null)
             {
-                try { if (port.IsOpen) port.Close(); } catch { /* best effort */ }
+                try { NcSender.Server.Usb.SerialPorts.Release(port); } catch { /* best effort */ }
             }
             PortDisconnected?.Invoke();
         }
@@ -482,7 +482,7 @@ public class PendantSerialHandler : IAsyncDisposable
         var port = _port;
         if (port is not null)
         {
-            try { if (port.IsOpen) port.Close(); } catch { /* best effort */ }
+            try { NcSender.Server.Usb.SerialPorts.Release(port); } catch { /* best effort */ }
         }
         PortDisconnected?.Invoke();
     }
