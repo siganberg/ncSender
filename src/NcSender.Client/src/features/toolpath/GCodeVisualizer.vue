@@ -1142,11 +1142,12 @@ const spindleHandTool = computed<number | null>(() => {
   if (cur <= 0 || cur === probeToolNumber.value || magazineInSlots.value.has(cur)) return null;
   return cur;
 });
-// The spindle's tool needs no loading when the program starts with it and
-// never comes back to it after another tool.
+// The spindle's tool needs no loading when the program's first M6 is to it
+// (a probe or T0 change first would take it out) and the program never comes
+// back to it after another tool.
 const spindleToolCovered = computed(() => {
   const tn = spindleHandTool.value;
-  return tn !== null && magazineProgramTools.value[0]?.toolId === tn && !toolsReselected.value.has(tn);
+  return tn !== null && toolsUsed.value[0] === tn && !toolsReselected.value.has(tn);
 });
 const magazineMissingIds = computed<number[]>(() => {
   if (toolNumbering.value !== 'toolId' || !magazineSlots.value) return [];

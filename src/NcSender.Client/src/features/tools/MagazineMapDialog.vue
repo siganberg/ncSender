@@ -125,13 +125,13 @@
                 <b>{{ r.tool ? (r.tool.name || `T${r.toolId}`) : t('magazine.unknownTool') }}</b>
                 <small>{{ t('magazine.firstUsed', { line: r.line.toLocaleString() }) }}</small>
               </div>
-              <span v-if="!r.tool" class="mm__state mm__state--bad">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 3.5v.5" /></svg>
-                {{ t('magazine.notInLibrary') }}
-              </span>
-              <span v-else-if="r.inSpindle" class="mm__state mm__state--ok">
+              <span v-if="r.inSpindle" class="mm__state mm__state--ok">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
                 {{ t('magazine.inSpindle') }}
+              </span>
+              <span v-else-if="!r.tool" class="mm__state mm__state--bad">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 3.5v.5" /></svg>
+                {{ t('magazine.notInLibrary') }}
               </span>
               <span v-else-if="r.slot !== null" class="mm__state mm__state--ok">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
@@ -193,7 +193,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import Dialog from '../../components/Dialog.vue';
 import { api } from '../../lib/api.js';
 
@@ -293,6 +293,11 @@ const suggest = () => {
   }
 };
 suggest();
+// The spindle's tool can become covered while the dialog is open (changed
+// from a pendant or another client): it no longer takes a slot.
+watch(rows, (now) => {
+  for (const r of now) if (r.inSpindle) delete plan[r.toolId];
+});
 
 const loads = computed(() => Object.entries(plan)
   .filter(([, s]) => s > 0)
