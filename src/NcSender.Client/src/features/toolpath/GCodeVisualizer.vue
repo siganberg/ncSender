@@ -762,6 +762,8 @@
     :program-tools="magazineProgramTools"
     :slot-count="magazineSlots"
     :tools="libraryTools"
+    :spindle-tool="spindleHandTool"
+    :spindle-covered="spindleToolCovered"
     @close="showMagazineMap = false"
     @mapped="showMagazineMap = false"
   />
@@ -1132,10 +1134,24 @@ const magazineProgramTools = computed(() => {
     .filter(tn => tn > 0 && tn !== probe)
     .map(tn => ({ toolId: tn, line: toolFirstLines.value[tn] ?? 0 }));
 });
+const magazineInSlots = computed(() =>
+  new Set(legendEntries.value.filter(e => e.slot !== null && e.id !== null).map(e => e.id)));
+// The hand-loaded tool in the spindle (no slot holds it), if any.
+const spindleHandTool = computed<number | null>(() => {
+  const cur = props.currentTool ?? 0;
+  if (cur <= 0 || cur === probeToolNumber.value || magazineInSlots.value.has(cur)) return null;
+  return cur;
+});
+// The spindle's tool needs no loading when the program starts with it and
+// never comes back to it after another tool.
+const spindleToolCovered = computed(() => {
+  const tn = spindleHandTool.value;
+  return tn !== null && magazineProgramTools.value[0]?.toolId === tn && !toolsReselected.value.has(tn);
+});
 const magazineMissingIds = computed<number[]>(() => {
   if (toolNumbering.value !== 'toolId' || !magazineSlots.value) return [];
-  const inMagazine = new Set(legendEntries.value.filter(e => e.slot !== null && e.id !== null).map(e => e.id));
-  return magazineProgramTools.value.map(p => p.toolId).filter(tn => !inMagazine.has(tn));
+  return magazineProgramTools.value.map(p => p.toolId)
+    .filter(tn => !magazineInSlots.value.has(tn) && !(spindleToolCovered.value && tn === spindleHandTool.value));
 });
 // The map dialog has something to offer: a missing tool the library knows,
 // and a slot that is empty or holds a tool this program doesn't use.
@@ -1445,6 +1461,8 @@ let isInitialLoad = true; // Flag to prevent watchers from firing during initial
 const toolsUsed = ref<number[]>([]);
 // Tool -> line (1-based) of its first M6
 const toolFirstLines = ref<Record<number, number>>({});
+// Tools the program goes back to after another tool (M6 T1, M6 T2, M6 T1).
+const toolsReselected = ref<Set<number>>(new Set());
 
 // Number of tools to display (from settings)
 const numberOfToolsToShow = ref<number>(0);
@@ -4985,6 +5003,8 @@ function extractToolsFromGCode(content: string): number[] {
   const order: number[] = [];
   const firstLines: Record<number, number> = {};
   toolFirstLines.value = firstLines;
+  const reselected = new Set<number>();
+  let last: number | null = null;
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
@@ -4996,15 +5016,18 @@ function extractToolsFromGCode(content: string): number[] {
       const m = line.match(/\bT(\d+)\b/i);
       if (m) {
         const t = parseInt(m[1], 10);
+        if (Number.isFinite(t) && seen.has(t) && t !== last) reselected.add(t);
         if (Number.isFinite(t) && !seen.has(t)) {
           seen.add(t);
           order.push(t);
           firstLines[t] = i + 1;
         }
+        if (Number.isFinite(t)) last = t;
       }
     }
   }
 
+  toolsReselected.value = reselected;
   return order;
 }
 

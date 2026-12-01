@@ -68,6 +68,18 @@
               @touchcancel="onDragEnd"
             >
               <div
+                v-if="spindleTool != null"
+                class="mm__slot mm__slot--spindle"
+                :class="{ 'mm__slot--used': used.has(spindleTool) }"
+              >
+                <span class="mm__slot-top">
+                  <span class="mm__slot-n">{{ t('magazine.spindle') }}</span>
+                  <span class="mm__tag mm__tag--hand">{{ t('magazine.hand') }}</span>
+                </span>
+                <span class="mm__slot-t">T{{ spindleTool }}</span>
+                <span class="mm__slot-name">{{ byToolId.get(spindleTool)?.name ?? '' }}</span>
+              </div>
+              <div
                 v-for="s in slotView"
                 :key="s.slot"
                 class="mm__slot"
@@ -116,6 +128,10 @@
               <span v-if="!r.tool" class="mm__state mm__state--bad">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 3.5v.5" /></svg>
                 {{ t('magazine.notInLibrary') }}
+              </span>
+              <span v-else-if="r.inSpindle" class="mm__state mm__state--ok">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+                {{ t('magazine.inSpindle') }}
               </span>
               <span v-else-if="r.slot !== null" class="mm__state mm__state--ok">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
@@ -188,6 +204,10 @@ const props = defineProps<{
   slotCount: number;
   // The Tool Library as tool changes see it (Tool ID numbering)
   tools: any[];
+  // The hand-loaded tool in the spindle (no slot holds it)
+  spindleTool?: number | null;
+  // The program starts with spindleTool and never needs it loaded again
+  spindleCovered?: boolean;
 }>();
 const emit = defineEmits<{ (e: 'close'): void; (e: 'mapped'): void }>();
 // English only: Community has no UI languages.
@@ -202,6 +222,9 @@ const MESSAGES: Record<string, string> = {
   slot: "Slot {n}",
   load: "Load",
   empty: "Empty",
+  spindle: "In spindle",
+  hand: "Hand",
+  inSpindle: "In the spindle",
   out: "out:",
   scrollLeft: "Scroll slots left",
   scrollRight: "Scroll slots right",
@@ -254,8 +277,9 @@ const rows = computed(() => props.programTools.map(p => ({
   line: p.line,
   tool: byToolId.value.get(p.toolId) ?? null,
   slot: slotOf(p.toolId),
+  inSpindle: !!props.spindleCovered && p.toolId === props.spindleTool,
 })));
-const missingCount = computed(() => rows.value.filter(r => r.slot === null).length);
+const missingCount = computed(() => rows.value.filter(r => r.slot === null && !r.inSpindle).length);
 
 // Tool ID -> slot it goes in (0: hand change). Suggested on open: empty slots
 // first, then slots whose tool this program doesn't use.
@@ -265,7 +289,7 @@ const suggest = () => {
   const spare = [...slots.value].filter(([, id]) => id !== null && !used.value.has(id)).map(([s]) => s);
   const free = empty.concat(spare);
   for (const r of rows.value) {
-    if (r.tool && r.slot === null) plan[r.toolId] = free.shift() ?? 0;
+    if (r.tool && r.slot === null && !r.inSpindle) plan[r.toolId] = free.shift() ?? 0;
   }
 };
 suggest();
@@ -510,7 +534,10 @@ onBeforeUnmount(() => {
 .mm__slot--load { background: var(--mm-blue-soft); border: 1.5px dashed var(--mm-blue); }
 .mm__slot--load .mm__slot-t { color: var(--mm-blue); }
 .mm__slot--empty .mm__slot-t { color: var(--color-text-secondary); opacity: 0.6; }
+.mm__slot--spindle { border-style: dashed; }
+.mm__slot--spindle + .mm__slot { margin-left: 10px; }
 .mm__tag { font-size: 0.56rem; font-weight: 700; letter-spacing: 0.06em; padding: 2px 6px; border-radius: 6px; background: var(--mm-blue); color: #fff; text-transform: uppercase; }
+.mm__tag--hand { background: #64748b; }
 
 /* Same as the tool buttons' scroll arrows, laid sideways */
 .mm__scroll-btn {
