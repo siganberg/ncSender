@@ -124,6 +124,7 @@
 import { api, jogStart, jogStop, jogHeartbeat, jogStep } from './api';
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useAppStore } from '@/composables/use-app-store';
+import { heldJogDistances } from '../controls/actions';
 
 const props = withDefaults(defineProps<{
   currentStep?: number;
@@ -249,10 +250,10 @@ const continuousJog = async (axis: 'X' | 'Y' | 'Z', direction: 1 | -1) => {
   const unitsCode = isImperial ? 'G20' : 'G21';
   const feedRateRaw = axis === 'Z' ? props.feedRate / 2 : props.feedRate;
   const feedRateFormatted = formatFeedRateForCommand(feedRateRaw);
-  const travel = getAxisTravel(axis);
-  const travelFormatted = formatStepForCommand(travel);
-  const travelSign = direction > 0 ? '' : '-';
-  const command = `$J=${unitsCode} G91 ${axis}${travelSign}${travelFormatted} F${feedRateFormatted}`;
+  const travel = getAxisTravel(axis) * direction;
+  const distances = heldJogDistances({ x: axis === 'X' ? travel : 0, y: axis === 'Y' ? travel : 0, z: axis === 'Z' ? travel : 0 }, isImperial);
+  if (!distances) return;
+  const command = `$J=${unitsCode} G91 ${axis}${formatStepForCommand(distances[axis]!)} F${feedRateFormatted}`;
   const jogId = createJogId();
   activeJogId = jogId;
 
@@ -276,16 +277,12 @@ const continuousJog = async (axis: 'X' | 'Y' | 'Z', direction: 1 | -1) => {
 };
 
 const continuousDiagonalJog = async (xDirection: 1 | -1, yDirection: 1 | -1) => {
-  const xTravel = getAxisTravel('X');
-  const yTravel = getAxisTravel('Y');
   const isImperial = unitsPreference.value === 'imperial';
   const unitsCode = isImperial ? 'G20' : 'G21';
-  const xTravelFormatted = formatStepForCommand(xTravel);
-  const yTravelFormatted = formatStepForCommand(yTravel);
+  const distances = heldJogDistances({ x: getAxisTravel('X') * xDirection, y: getAxisTravel('Y') * yDirection, z: 0 }, isImperial);
+  if (!distances) return;
   const feedRateFormatted = formatFeedRateForCommand(props.feedRate);
-  const xSign = xDirection > 0 ? '' : '-';
-  const ySign = yDirection > 0 ? '' : '-';
-  const command = `$J=${unitsCode} G91 X${xSign}${xTravelFormatted} Y${ySign}${yTravelFormatted} F${feedRateFormatted}`;
+  const command = `$J=${unitsCode} G91 X${formatStepForCommand(distances.X!)} Y${formatStepForCommand(distances.Y!)} F${feedRateFormatted}`;
   const jogId = createJogId();
   activeJogId = jogId;
 

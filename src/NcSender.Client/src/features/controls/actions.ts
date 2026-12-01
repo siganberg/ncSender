@@ -166,8 +166,10 @@ export async function startContinuousJogSession(axis: 'X' | 'Y' | 'Z', direction
   const { xyFeedRate, zFeedRate, unitCode } = getJogSettings();
   const feedRate = axis === 'Z' ? zFeedRate : xyFeedRate;
   const isImperial = unitCode === 'G20';
-  const distance = getAxisTravel(axis, isImperial);
-  const command = `$J=${unitCode} G91 ${axis}${distance * direction} F${feedRate}`;
+  const travel = getAxisTravel(axis, isImperial) * direction;
+  const distances = heldJogDistances({ x: axis === 'X' ? travel : 0, y: axis === 'Y' ? travel : 0, z: axis === 'Z' ? travel : 0 }, isImperial);
+  if (!distances) return null;
+  const command = `$J=${unitCode} G91 ${jogWords(distances)} F${feedRate}`;
   const jogId = createJogId();
 
   try {
@@ -190,9 +192,9 @@ export async function startContinuousJogSession(axis: 'X' | 'Y' | 'Z', direction
 export async function startContinuousDiagonalJogSession(xDir: 1 | -1, yDir: 1 | -1): Promise<ContinuousJogSession | null> {
   const { xyFeedRate, unitCode } = getJogSettings();
   const isImperial = unitCode === 'G20';
-  const xDistance = getAxisTravel('X', isImperial) * xDir;
-  const yDistance = getAxisTravel('Y', isImperial) * yDir;
-  const command = `$J=${unitCode} G91 X${xDistance} Y${yDistance} F${xyFeedRate}`;
+  const distances = heldJogDistances({ x: getAxisTravel('X', isImperial) * xDir, y: getAxisTravel('Y', isImperial) * yDir, z: 0 }, isImperial);
+  if (!distances) return null;
+  const command = `$J=${unitCode} G91 ${jogWords(distances)} F${xyFeedRate}`;
   const jogId = createJogId();
 
   try {
@@ -212,43 +214,70 @@ export async function startContinuousDiagonalJogSession(xDir: 1 | -1, yDir: 1 | 
   return createContinuousSession(jogId, 'continuous diagonal jog session');
 }
 
+type JogAxis = 'X' | 'Y' | 'Z';
+type JogVector = { x: number; y: number; z: number };
+const axisKey = (axis: JogAxis) => axis.toLowerCase() as 'x' | 'y' | 'z';
+
 // How far an axis can jog one way, in the jog units. Homed, that's to the
-// soft limit (by the machine's home corner), so a straight jog
-// ends where its line meets the first limit instead of being shortened per
-// axis and bent; otherwise the whole travel.
-function axisReach(axis: 'X' | 'Y' | 'Z', sign: number, isImperial: boolean): number {
+// soft limit; otherwise the whole travel. Grbl's soft-limit range is 0 to
+// +travel or -travel to 0 depending on the firmware (grblHAL's "set machine
+// origin to 0" homing flag, Grbl's build options) as much as the home corner,
+// so it's whichever range holds the machine position, the larger reach if
+// both do (at 0), and the whole travel if neither does.
+function axisReach(axis: JogAxis, sign: number, isImperial: boolean): number {
   const store = useAppStore();
   const travel = getAxisTravel(axis, isImperial);
   const travelMm = isImperial ? travel * 25.4 : travel;
-  const pos = store.status.machineCoords[axis.toLowerCase() as 'x' | 'y' | 'z'];
-  // Machine positions as the visualizer has them: an axis homing to its
-  // max runs from -travel to 0, one homing to its min from 0 to +travel.
-  const home = store.machineOrientation[`${axis.toLowerCase()}Home` as 'xHome' | 'yHome' | 'zHome'];
-  const min = home === 'min' ? 0 : -travelMm, max = home === 'min' ? travelMm : 0;
-  if (!store.isHomed.value || !Number.isFinite(pos) || pos > max + 0.001 || pos < min - 0.001) return travel;
+  const pos = store.status.machineCoords[axisKey(axis)];
+  if (!store.isHomed.value || !Number.isFinite(pos)) return travel;
   const margin = 0.05;
-  const mm = Math.max(0, sign > 0 ? max - margin - pos : pos - min - margin);
+  const reaches = [{ min: 0, max: travelMm }, { min: -travelMm, max: 0 }]
+    .filter((range) => pos >= range.min - 0.001 && pos <= range.max + 0.001)
+    .map((range) => Math.max(0, sign > 0 ? range.max - margin - pos : pos - range.min - margin));
+  if (reaches.length === 0) return travel;
+  const mm = Math.max(...reaches);
   return isImperial ? mm / 25.4 : mm;
 }
+
+// The per-axis distances, in the jog units, for a held jog along `vector`:
+// the vector scaled so the move ends at the first soft limit its line meets
+// (one unit of vector is one jog unit). Grbl rejects a jog that would cross a
+// soft limit (error:15) unless Limit jog commands ($40) is on, so a held jog
+// of the whole travel didn't move at all. null when it can't move.
+export function heldJogDistances(vector: JogVector, isImperial: boolean): Partial<Record<JogAxis, number>> | null {
+  const axes = (['X', 'Y', 'Z'] as const).filter((axis) => vector[axisKey(axis)] !== 0);
+  if (axes.length === 0) return null;
+  const scale = Math.min(...axes.map((axis) => axisReach(axis, vector[axisKey(axis)], isImperial) / Math.abs(vector[axisKey(axis)])));
+  const decimals = isImperial ? 4 : 3;
+  const distances: Partial<Record<JogAxis, number>> = {};
+  for (const axis of axes) distances[axis] = Number((vector[axisKey(axis)] * scale).toFixed(decimals));
+  const longest = Math.max(...axes.map((axis) => Math.abs(distances[axis]!)));
+  return longest < (isImperial ? 0.0005 : 0.01) ? null : distances;
+}
+
+const jogWords = (distances: Partial<Record<JogAxis, number>>) =>
+  (Object.entries(distances) as [JogAxis, number][]).map(([axis, value]) => `${axis}${value}`).join(' ');
 
 // A held jog in a straight line along `direction` (any angle), at `feedRate`
 // in the jog panel's units per minute, as far as it can go, so it runs
 // until stopped as the other held jogs do. null when it can't move.
 export async function startContinuousVectorJogSession(
-  direction: { x: number; y: number; z: number },
+  direction: JogVector,
   feedRate: number
 ): Promise<ContinuousJogSession | null> {
   const { unitCode } = getJogSettings();
   const isImperial = unitCode === 'G20';
-  const axes = (['X', 'Y', 'Z'] as const).filter((axis) => direction[axis.toLowerCase() as 'x' | 'y' | 'z'] !== 0);
+  const axes = (['X', 'Y', 'Z'] as const).filter((axis) => direction[axisKey(axis)] !== 0);
   if (axes.length === 0) return null;
-  const component = (axis: 'X' | 'Y' | 'Z') => direction[axis.toLowerCase() as 'x' | 'y' | 'z'];
-  const length = Math.min(...axes.map((axis) => axisReach(axis, component(axis), isImperial) / Math.abs(component(axis))));
-  const decimals = isImperial ? 4 : 3;
-  if (length < (isImperial ? 0.0005 : 0.01)) return null;
-  const words = axes.map((axis) => `${axis}${Number((component(axis) * length).toFixed(decimals))}`).join(' ');
+  const travelScale = Math.max(...axes.map((axis) => getAxisTravel(axis, isImperial) / Math.abs(direction[axisKey(axis)])));
+  const distances = heldJogDistances(
+    { x: direction.x * travelScale, y: direction.y * travelScale, z: direction.z * travelScale },
+    isImperial
+  );
+  if (!distances) return null;
   const feed = isImperial ? Math.max(0.1, Number(feedRate.toFixed(1))) : Math.max(1, Math.round(feedRate));
-  const command = `$J=${unitCode} G91 ${words} F${feed}`;
+  const command = `$J=${unitCode} G91 ${jogWords(distances)} F${feed}`;
+  const component = (axis: JogAxis) => direction[axisKey(axis)];
   const primary = axes.reduce((a, b) => (Math.abs(component(b)) > Math.abs(component(a)) ? b : a));
   const jogId = createJogId();
 
