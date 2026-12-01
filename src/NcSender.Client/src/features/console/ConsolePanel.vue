@@ -16,7 +16,7 @@
 -->
 
 <template>
-  <section class="card" :class="{ 'card-disabled': !store.isConnected.value }">
+  <section ref="consoleRoot" class="card" :class="{ 'card-disabled': !store.isConnected.value }">
     <header class="card__header">
       <div class="tabs">
         <button
@@ -95,6 +95,7 @@
       </div>
       <form class="console-input" @submit.prevent="sendCommand">
         <textarea
+          ref="terminalInput"
           class="console-input__textarea"
           :placeholder="connected ? 'Send command(s)' : 'Connect to CNC to send commands'"
           v-model="commandToSend"
@@ -596,6 +597,33 @@ const autoScroll = ref(true);
 const autoScrollGcode = ref(true);
 const consoleOutput = ref<HTMLElement | null>(null);
 const scrollerRef = ref<any>(null);
+const consoleRoot = ref<HTMLElement | null>(null);
+const terminalInput = ref<HTMLTextAreaElement | null>(null);
+
+const waitForElement = async <T extends HTMLElement>(find: () => T | null | undefined, frames = 30): Promise<T | null> => {
+  for (let i = 0; i < frames; i++) {
+    const el = find();
+    if (el) return el;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+  return null;
+};
+
+const handleConsoleFocus = async (event: Event) => {
+  const root = consoleRoot.value;
+  if (!root?.getClientRects().length) return;
+  const target = (event as CustomEvent<{ target: 'terminal' | 'macros' }>).detail?.target;
+  if (target === 'terminal' && showTerminalModal.value) {
+    document.querySelector<HTMLTextAreaElement>('.modal-overlay .console-input__textarea')?.focus();
+    return;
+  }
+  activeTab.value = target === 'macros' ? 'macros' : 'terminal';
+  await nextTick();
+  const el = target === 'macros'
+    ? await waitForElement(() => root.querySelector<HTMLInputElement>('.macro-list-header .search-input'))
+    : terminalInput.value;
+  el?.focus();
+};
 const gcodeOutput = ref<HTMLElement | null>(null);
 const commandHistory = ref<string[]>([]);
 const historyIndex = ref(-1);
@@ -1770,6 +1798,8 @@ onMounted(() => {
     }
   });
 
+  window.addEventListener('console-focus', handleConsoleFocus);
+
   // Listen for plugin tool changes from WebSocket
   unsubscribePluginsChanged = api.on('plugins:tools-changed', () => {
     // Reload tool menu items when any plugin is enabled/disabled/reloaded
@@ -1778,6 +1808,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('console-focus', handleConsoleFocus);
   if (typeof unsubscribeHistory === 'function') {
     unsubscribeHistory();
     unsubscribeHistory = undefined;

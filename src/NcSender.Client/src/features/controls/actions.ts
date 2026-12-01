@@ -514,5 +514,29 @@ export function registerCoreKeyboardActions(): void {
     isEnabled: () => keyBindingStore.isInputActive.value
   });
 
+  const interfaceGroup = 'Interface';
+
+  commandRegistry.register({
+    id: 'FocusTerminalInput',
+    label: 'Focus Terminal Input',
+    group: interfaceGroup,
+    description: 'Open the Terminal tab and put the cursor in its command box',
+    handler: () => {
+      window.dispatchEvent(new CustomEvent('console-focus', { detail: { target: 'terminal' } }));
+    },
+    isEnabled: () => keyBindingStore.isInputActive.value
+  });
+
+  commandRegistry.register({
+    id: 'FocusMacroSearch',
+    label: 'Focus Macro Search',
+    group: interfaceGroup,
+    description: 'Open the Macros tab and put the cursor in its search box',
+    handler: () => {
+      window.dispatchEvent(new CustomEvent('console-focus', { detail: { target: 'macros' } }));
+    },
+    isEnabled: () => keyBindingStore.isInputActive.value && !store.isJobRunning.value
+  });
+
   coreActionsRegistered = true;
 }
