@@ -617,6 +617,7 @@ import type { Ref } from 'vue';
 import Dialog from '../../components/Dialog.vue';
 import SegmentedSlider from '../../components/SegmentedSlider.vue';
 import AutoZeroAirPanel from './AutoZeroAirPanel.vue';
+import BitZeroPanel from './BitZeroPanel.vue';
 import Probe3dPanel from './Probe3dPanel.vue';
 import StandardBlockPanel from './StandardBlockPanel.vue';
 import AutoZeroTouchPanel from './AutoZeroTouchPanel.vue';
@@ -648,12 +649,13 @@ const emit = defineEmits<{
 }>();
 
 // Probe state
-const probeType = ref<'3d-probe' | 'standard-block' | 'autozero-touch' | 'nczeroair' | 'tool-length-setter'>('autozero-touch');
+const probeType = ref<'3d-probe' | 'standard-block' | 'autozero-touch' | 'nczeroair' | 'bitzero' | 'tool-length-setter'>('autozero-touch');
 // ncZeroAir Probe: in its centre hole (any bit, nothing to enter) or on its outside faces like a standard block.
 const ncZeroAirMode = ref<'hole' | 'edge'>('hole');
 // These tabs show the moving picture, with the position and the jog pad inside their panel.
-const picturePanel = computed(() => ['nczeroair', '3d-probe', 'standard-block', 'autozero-touch', 'tool-length-setter'].includes(probeType.value));
+const picturePanel = computed(() => ['nczeroair', 'bitzero', '3d-probe', 'standard-block', 'autozero-touch', 'tool-length-setter'].includes(probeType.value));
 const picturePanelComponent = computed(() => (probeType.value === 'nczeroair' ? AutoZeroAirPanel
+  : probeType.value === 'bitzero' ? BitZeroPanel
   : probeType.value === 'standard-block' ? StandardBlockPanel
   : probeType.value === 'autozero-touch' ? AutoZeroTouchPanel
   : probeType.value === 'tool-length-setter' ? ToolSetterPanel
@@ -682,6 +684,12 @@ const probeTabs = [
     id: 'autozero-touch',
     label: 'AutoZero Touch',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M12 3v7"/><path d="M9 7l3 3 3-3"/></svg>'
+  },
+  {
+    // Carbide 3D BitZero V2: a plate hooked on the corner, its bore over it.
+    id: 'bitzero',
+    label: 'BitZero',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h11v16H4V9"/><circle cx="6.5" cy="6.5" r="3.5"/></svg>'
   },
   {
     id: 'tool-length-setter',
@@ -1213,7 +1221,7 @@ const applyAutoZeroSideDefault = (axis: string) => {
     return;
   }
 
-  const shouldDefaultLeftFront = ['autozero-touch', '3d-probe', 'nczeroair', 'standard-block'].includes(probeType.value);
+  const shouldDefaultLeftFront = ['autozero-touch', '3d-probe', 'nczeroair', 'bitzero', 'standard-block'].includes(probeType.value);
   if (!shouldDefaultLeftFront) {
     selectedSide.value = null;
     return;
@@ -1241,6 +1249,10 @@ const applyCornerDefault = (axis: string) => {
 watch(() => probeType.value, async (value) => {
   // Check if current probing axis is available for the new probe type
   if (['standard-block', 'nczeroair'].includes(value) && ['Center - Inner', 'Center - Outer'].includes(probingAxis.value)) {
+    probingAxis.value = 'XYZ';
+  }
+  // BitZero: the bore for XY, the plate for Z, a flat side for X or Y.
+  if (value === 'bitzero' && !['XYZ', 'XY', 'Z', 'X', 'Y'].includes(probingAxis.value)) {
     probingAxis.value = 'XYZ';
   }
   // Tool Length Setter only supports Z — no other axis makes sense for a

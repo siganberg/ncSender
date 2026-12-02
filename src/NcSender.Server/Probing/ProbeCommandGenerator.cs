@@ -47,6 +47,7 @@ public static class ProbeCommandGenerator
             "standard-block" => GenerateStandardBlock(probingAxis, options, errors),
             "autozero-touch" => GenerateAutoZeroTouch(probingAxis, options, errors),
             "nczeroair" => GenerateNcZeroAir(probingAxis, options, errors),
+            "bitzero" => GenerateBitZero(probingAxis, options, errors),
             "tool-length-setter" => GenerateToolLengthSetter(probingAxis, options, errors),
             _ => null
         };
@@ -243,6 +244,30 @@ public static class ProbeCommandGenerator
             "XY" => RequireCorner(opts, errors, NcZeroAirStrategy.GetHoleXYProbeRoutine),
             "XYZ" => RequireCorner(opts, errors, NcZeroAirStrategy.GetHoleXYZProbeRoutine),
             _ => AddError(errors, "Invalid probing axis for AutoZeroAir")
+        };
+    }
+
+    // Carbide 3D BitZero V2: XY in the bore over the material's corner (no tool
+    // diameter: the bore's centre is the corner), Z on the plate. X or Y alone
+    // is the lip's flat outer side, like a standard block, with the diameter.
+    private static List<string>? GenerateBitZero(
+        string axis, Dictionary<string, JsonElement> opts, List<string> errors)
+    {
+        var bit = GetDouble(opts, "standardBlockBitDiameter", 6.35);
+        if (axis is "X" or "Y" && bit <= 0)
+        {
+            errors.Add("Invalid bit diameter");
+            return null;
+        }
+
+        return axis switch
+        {
+            "Z" => BitZeroStrategy.GetZProbeRoutine(),
+            "X" => RequireXSide(opts, errors, side => BitZeroStrategy.GetXProbeRoutine(side, bit)),
+            "Y" => RequireYSide(opts, errors, side => BitZeroStrategy.GetYProbeRoutine(side, bit)),
+            "XY" => RequireCorner(opts, errors, BitZeroStrategy.GetXYProbeRoutine),
+            "XYZ" => RequireCorner(opts, errors, BitZeroStrategy.GetXYZProbeRoutine),
+            _ => AddError(errors, "Invalid probing axis for BitZero")
         };
     }
 

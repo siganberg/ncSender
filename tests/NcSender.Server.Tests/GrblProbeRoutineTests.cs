@@ -30,7 +30,7 @@ public class GrblProbeRoutineTests
         yield return ["3d-probe", "Center - Inner", null!];
         yield return ["3d-probe", "Center - Outer", null!];
         yield return ["tool-length-setter", "Z", null!];
-        foreach (var type in new[] { "nczeroair", "nczeroair-edge" })
+        foreach (var type in new[] { "nczeroair", "nczeroair-edge", "bitzero" })
         {
             yield return [type, "Z", null!];
             yield return [type, "X", "Left"];
