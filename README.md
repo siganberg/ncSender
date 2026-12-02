@@ -46,11 +46,15 @@ ncSender is a lightweight, cross‑platform CNC controller with a clean UI and b
 - Headless mode: run just the server and use it from a browser.
 - UI theme support (light/dark) and configurable accent/gradient colors.
 
-## ⚠️ Current Limitations
+## 🔌 Supported Firmware
 
-- **Limit Switches Required**: Machines without physical limit switches are not yet supported, as some functionality relies on machine coordinate movement.
-- **GRBL Compatibility**: Although ncSender may work with GRBL, it has not been thoroughly tested. Use with caution.
-- **Hardware Tested**: ncSender has only been tested with the Sienci SLEB-EXT board (included with AltMill CNC) running grblHAL or sienciHAL firmware.
+- **grblHAL**: full support.
+- **Grbl 1.1**: supported, including Shapeoko and other classic Grbl machines. Probing and tool change routines are translated for Grbl automatically.
+- **FluidNC**: supported over USB or Wi-Fi.
+
+## ⚠️ Good to Know
+
+- **Machines without limit switches**: ncSender works without homing: you can jog, zero, probe and run jobs. Features that move to fixed machine positions (tool setter, tool changers, park and other saved locations, soft limits) need a homed machine.
 
 ## 📦 Install
 
