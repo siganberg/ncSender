@@ -2,14 +2,14 @@
 // reads the same on the AutoZeroAir tab is written once, there.
 const TEXT: Record<string, string> = {
   "lead.bore": "Touches inside the hole find its center, and that center is the corner of the material.",
-  "lead.z": "Z from the probe lying upside down on top of the material.",
+  "lead.z": "Z from the flat top of the probe, sitting on top of the material.",
   "lead.edge": "Uses the flat outer side of the probe, like a touch plate. Needs the bit diameter.",
   "steps.overTop": "Lift out, move onto the plate and touch its top",
   "steps.back": "Lift and move back over the corner",
   "start.bore.title": "Lower the bit into the hole.",
   "start.bore.text": "Near the middle is enough. It does not have to be centered.",
-  "start.z.title": "Turn the probe upside down and lay it on the material.",
-  "start.z.text": "Put the bit above its flat face, away from the lip and the hole.",
+  "start.z.title": "Put the bit above the flat top of the probe.",
+  "start.z.text": "Anywhere on the flat part, away from the hole.",
   "start.edge.text": "Along its straight side, away from the round corner.",
   "end.bore": "Stays in the middle of the hole when done.",
   "end.xyz": "Stops over X0 Y0, just above the probe. It does not go down to the material.",

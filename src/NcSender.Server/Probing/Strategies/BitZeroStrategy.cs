@@ -10,10 +10,9 @@ namespace NcSender.Server.Probing.Strategies;
 ///
 /// So the tool touches the bore's wall on four sides; the middle of each pair
 /// is the bore's centre whatever the tool's diameter, and that centre is X0 Y0.
-/// For XYZ the tool does the bore first, lifts out, moves diagonally onto the
-/// plate and touches its top. For Z alone the probe is turned upside down and
-/// laid on top of the material: the tool touches its flat underside, which is
-/// the plate's thickness above the material either way up.
+/// Z is the plate's flat top, the probe sitting on top of the material. For
+/// XYZ the tool does the bore first, lifts out, moves diagonally onto the
+/// plate and touches its top.
 /// X or Y alone uses the lip's flat outer side like a touch plate, with the
 /// tool's diameter given.
 ///
@@ -45,14 +44,14 @@ public static class BitZeroStrategy
     private const string WaitCommand = "G4 P0.1";
 
     /// <summary>
-    /// Z alone: the probe lies upside down on the material and the tool comes
-    /// down on its flat face, clear of the lip and the bore. Ends just above it.
+    /// Z alone: the probe sits on top of the material and the tool comes down
+    /// on the plate's flat top, clear of the bore. Ends just above it.
     /// </summary>
     public static List<string> GetZProbeRoutine()
     {
         return
         [
-            "(Probe Z - BitZero, upside down on the material)",
+            "(Probe Z - BitZero, top face)",
             "#<return_units> = [20 + #<_metric>]",
             "G21 G91",
             "G38.2 Z-30 F200",

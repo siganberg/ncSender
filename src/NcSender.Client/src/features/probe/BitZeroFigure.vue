@@ -93,21 +93,19 @@ let touches: { index: number; at: THREE.Vector3; n: THREE.Vector3; mark: THREE.V
 const topView = computed(() => {
   const s = signs.value;
   const r = buildBitZeroRoutine(props.axis, props.bit);
-  // For Z alone the probe lies upside down on the material, away from the
-  // corner. Otherwise: framed on the bore and the plate beside it.
-  const lying = props.axis === 'Z';
-  const cx = (lying ? BZ.lie : 9) * s.x, cy = -(lying ? BZ.lie : 9) * s.y;
+  // Framed on the bore and the part of the plate the tool goes over.
+  const cx = 9 * s.x, cy = -9 * s.y;
   const half = props.bit / 2;
   const dots = r.points.filter((p) => p.n).map((p) => ({
     x: (p.p[0] - (p.n![2] ? 0 : p.n![0] * half)) * s.x,
     y: -(p.p[1] - (p.n![2] ? 0 : p.n![1] * half)) * s.y,
   }));
   return {
-    box: lying ? `${cx - 42} ${cy - 42} 84 84` : props.axis === 'X' || props.axis === 'Y' ? `${14 * s.x - 40} ${-14 * s.y - 40} 80 80` : `${cx - 34} ${cy - 34} 68 68`,
+    box: props.axis === 'XYZ' || props.axis === 'XY' ? `${cx - 34} ${cy - 34} 68 68` : `${14 * s.x - 40} ${-14 * s.y - 40} 80 80`,
     cx, cy, dots,
     // 58 mm square, its lip 3 mm outside the material's two edges.
-    plate: lying ? { x: cx - 29, y: cy - 29 } : { x: s.x > 0 ? -3 : -55, y: s.y > 0 ? -55 : -3 },
-    ear: lying ? { x: cx - 26, y: cy - 26 } : { x: 0, y: 0 },
+    plate: { x: s.x > 0 ? -3 : -55, y: s.y > 0 ? -55 : -3 },
+    ear: { x: 0, y: 0 },
     board: { x: s.x > 0 ? 0 : -200, y: s.y > 0 ? -200 : 0 },
     dims: props.axis === 'XYZ' || props.axis === 'XY',
     hole: true,
@@ -120,8 +118,6 @@ let scene: THREE.Scene;
 let camera: THREE.PerspectiveCamera;
 let board: THREE.Mesh;
 let probe: THREE.Group;
-// Inside it, so the probe can be turned upside down for Z.
-let flip: THREE.Group;
 let tool: THREE.Group;
 let bitMesh: THREE.Mesh;
 let zero: THREE.Group;
@@ -212,8 +208,6 @@ function buildScene() {
   scene.add(board);
 
   probe = new THREE.Group();
-  flip = new THREE.Group();
-  probe.add(flip);
   scene.add(probe);
   loadModel().then((groups) => {
     if (!renderer) return;
@@ -228,7 +222,7 @@ function buildScene() {
       }
       const mesh = new THREE.Mesh(g.geometry, material);
       if (g.role === 'body') outline(mesh, 0x0d1219, 0.45);
-      flip.add(mesh);
+      probe.add(mesh);
     }
   }).catch((error) => console.warn('[BitZeroFigure] model failed to load', error));
 
@@ -311,23 +305,13 @@ function buildPath() {
   });
 
   board.position.set(s.x * 115, s.y * 85, -9);
-  if (props.axis === 'Z') {
-    // Upside down on top of the material: its top face on the wood, its
-    // underside up for the tool, the lip and the ear out of the way.
-    flip.rotation.x = Math.PI;
-    probe.position.set(BZ.lie * s.x - 26, BZ.lie * s.y + 26, BZ.top);
-    probe.rotation.z = 0;
-  } else {
-    flip.rotation.x = 0;
-    probe.position.set(0, 0, 0);
-    probe.rotation.z = TURN[props.corner];
-  }
+  probe.position.set(0, 0, 0);
+  probe.rotation.z = TURN[props.corner];
   bitMesh.scale.set(r, r, 1);
 
   // Always from the front, as the user stands at the machine, on the open
   // side of the corner; from higher up for a back corner, to see over the probe.
-  const look = props.axis === 'Z' ? BZ.lie * 0.8 : 13;
-  camAim.set(look * s.x, look * s.y, 15);
+  camAim.set(13 * s.x, 13 * s.y, 15);
   const from = s.y > 0 ? new THREE.Vector3(-0.62 * s.x, -0.86, 0.78) : new THREE.Vector3(-0.5 * s.x, -0.6, 1.05);
   // Back off in a narrow picture, so the probe and the tool stay in it.
   const aspect = host.value ? host.value.clientWidth / Math.max(1, host.value.clientHeight) : 1.4;

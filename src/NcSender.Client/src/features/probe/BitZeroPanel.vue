@@ -70,8 +70,7 @@
         <slot name="bit"></slot>
       </div>
 
-      <!-- For Z alone the probe lies on top of the material, on no corner. -->
-      <div v-if="axis !== 'Z'" class="aza__grp">
+      <div class="aza__grp">
         <span class="aza__lbl">{{ shared('sitsOn') }}</span>
         <div class="aza__whererow">
           <div class="aza__where">

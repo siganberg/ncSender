@@ -12,10 +12,9 @@ import type { AzaPoint, AzaRoutine, AzaStep } from './autozeroair-routine';
 export type BzAxis = 'XYZ' | 'XY' | 'Z' | 'X' | 'Y';
 
 /** bore: its radius. top, floor: above the material. over: from the bore's
- *  centre onto the plate, along each axis (15 mm on the diagonal). lie: where
- *  the middle of the plate is, in from the corner, when it lies upside down
- *  for Z. side: the lip's flat outer sides, outside the material's edges. */
-export const BZ = { bore: 7.35, top: 13.42, floor: 3.2, over: 10.607, lie: 45, side: 3.1 } as const;
+ *  centre onto the plate, along each axis (15 mm on the diagonal). side: the
+ *  lip's flat outer sides, outside the material's edges. */
+export const BZ = { bore: 7.35, top: 13.42, floor: 3.2, over: 10.607, side: 3.1 } as const;
 
 export function buildBitZeroRoutine(axis: BzAxis, bit: number): AzaRoutine {
   const r = bit / 2;
@@ -27,10 +26,10 @@ export function buildBitZeroRoutine(axis: BzAxis, bit: number): AzaRoutine {
   const touch = (x: number, y: number, z: number, n: [number, number, number]) => points.push({ p: [x, y, z], step, n });
 
   if (axis === 'Z') {
-    // The probe lies upside down on the material: the tool comes down on the
-    // middle of its flat underside, clear of the lip and the bore.
+    // The probe sits on top of the material: the tool comes down on the
+    // plate's flat top, well clear of the bore.
     begin('top', 'Z');
-    go(BZ.lie, BZ.lie, 30); touch(BZ.lie, BZ.lie, BZ.top, [0, 0, 1]); go(BZ.lie, BZ.lie, BZ.top + 3);
+    go(26, 26, 30); touch(26, 26, BZ.top, [0, 0, 1]); go(26, 26, BZ.top + 3);
     return { points, steps, lead: 'z', start: 'z', end: 'z' };
   }
 
