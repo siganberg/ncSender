@@ -310,9 +310,10 @@ const getPinState = (pinKey: string): boolean => {
   return pnString.includes(pinKey);
 };
 
+// The controller's pins, and the accessories' own inputs listed with them.
 const hasAnyPinTriggered = computed(() => {
   const pnString = store.status.Pn || '';
-  return pnString.length > 0;
+  return pnString.length > 0 || accessoryPins.list.some((pin) => pin.triggered);
 });
 
 // Probe pin state: Pn:P (server normalizes across protocols)
