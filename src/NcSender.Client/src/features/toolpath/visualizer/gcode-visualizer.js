@@ -222,6 +222,11 @@ class GCodeVisualizer {
         }
         this.selectedLines.clear();
         this._removeProgramBoundsBox();
+        // No program, nothing out of bounds: without this the last program's
+        // result lingers and shows again on the next bounds check.
+        this.hasOutOfBounds = false;
+        this._outOfBoundsAxes.clear();
+        this._outOfBoundsDirections.clear();
     }
 
     _removeProgramBoundsBox() {

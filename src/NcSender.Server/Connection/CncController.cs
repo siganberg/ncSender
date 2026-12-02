@@ -143,6 +143,10 @@ public partial class CncController : ICncController
     // delta, producing a wrong intermediate WCO in the next broadcast.
     private string? _wcoBeforeG10Refresh;
 
+    // A $# owed after a G10 on a controller that only answers it when idle
+    // (classic Grbl); sent by the first Idle status report.
+    private volatile bool _offsetReadOwed;
+
     public event Action<string, bool>? ConnectionStatusChanged;
     public event Action<MachineState>? StatusReportReceived;
     public event Action<CommandResult>? CommandQueued;
@@ -1530,7 +1534,11 @@ public partial class CncController : ICncController
             // Use 0x87 (full status request) instead of '?' to guarantee WCO is included in the response
             if (_transport is not null)
                 _ = Task.Run(async () => { try { await _transport.WriteRawAsync([0x87]); } catch { /* ignore */ } });
-            _ = SendCommandAsync("$#", new CommandOptions { Meta = new CommandMeta { SourceId = "system" } });
+            // The next line of a routine is usually already moving by now.
+            if (_activeProtocol?.OffsetsReadableOnlyWhenIdle == true)
+                _offsetReadOwed = true;
+            else
+                _ = SendCommandAsync("$#", new CommandOptions { Meta = new CommandMeta { SourceId = "system" } });
         }
 
         // Protocol-specific: refresh G-code parser state after commands that change it
@@ -1642,6 +1650,11 @@ public partial class CncController : ICncController
         // (no ALARM:N line is ever sent for that).
         var stateParts = parts[0].Split(':');
         _lastStatus.Status = stateParts[0];
+        if (_offsetReadOwed && string.Equals(stateParts[0], "Idle", StringComparison.OrdinalIgnoreCase))
+        {
+            _offsetReadOwed = false;
+            _ = SendCommandAsync("$#", new CommandOptions { Meta = new CommandMeta { SourceId = "system" } });
+        }
         _lastStatus.AlarmCode = stateParts.Length > 1
             && string.Equals(stateParts[0], "Alarm", StringComparison.OrdinalIgnoreCase)
             && int.TryParse(stateParts[1], out var alarmSub) && alarmSub > 0

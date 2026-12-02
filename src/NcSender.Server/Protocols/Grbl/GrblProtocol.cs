@@ -33,6 +33,8 @@ public partial class GrblProtocol : IProtocolHandler
 
     public bool SupportsOverrideControl => false;
 
+    public bool OffsetsReadableOnlyWhenIdle => true;
+
     // grblHAL keeps the current tool itself; Grbl doesn't, so ncSender keeps
     // it in this file (null: not kept, for tests).
     public string? ToolFile { get; init; } = Path.Combine(Infrastructure.PathUtils.GetUserDataDir(), "grbl-tool.txt");

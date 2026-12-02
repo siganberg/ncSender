@@ -39,7 +39,7 @@ public static class BitZeroStrategy
 
     private const double Bounce = 2;
     private const double ZBounce = 3;
-    private const double SeekFeed = 300;
+    private const double SeekFeed = 150;
     private const double TouchFeed = 75;
     private const string WaitCommand = "G4 P0.1";
 
@@ -54,7 +54,7 @@ public static class BitZeroStrategy
             "(Probe Z - BitZero, top face)",
             "#<return_units> = [20 + #<_metric>]",
             "G21 G91",
-            "G38.2 Z-30 F200",
+            $"G38.2 Z-30 F{F(SeekFeed)}",
             $"G0 Z{F(ZBounce)}",
             $"G38.2 Z-{F(ZBounce + 1)} F{F(TouchFeed)}",
             WaitCommand,
@@ -133,7 +133,7 @@ public static class BitZeroStrategy
 
         code.Add($"G0 Z{F(LiftOutOfBore)}");
         code.Add($"G0 X{F(along * x)} Y{F(along * y)}");
-        code.Add($"G38.2 Z-{F(LiftOutOfBore + 5)} F200");
+        code.Add($"G38.2 Z-{F(LiftOutOfBore + 5)} F{F(SeekFeed)}");
         code.Add($"G0 Z{F(ZBounce)}");
         code.Add($"G38.2 Z-{F(ZBounce + 1)} F{F(TouchFeed)}");
         code.Add(WaitCommand);

@@ -1782,7 +1782,7 @@ const applyBoundsAndWarnings = () => {
   // Toolpaths are now at machine coordinates, so check against machine limits
   const machineBounds = computeMachineBounds();
   gcodeVisualizer.setGridBounds(machineBounds);
-  showOutOfBoundsWarning.value = gcodeVisualizer.hasOutOfBoundsMovement();
+  showOutOfBoundsWarning.value = hasFile.value && gcodeVisualizer.hasOutOfBoundsMovement();
   outOfBoundsAxes.value = gcodeVisualizer.getOutOfBoundsAxes();
   outOfBoundsDirections.value = gcodeVisualizer.getOutOfBoundsDirections();
 };

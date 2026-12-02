@@ -153,6 +153,24 @@ public class CncControllerGrblTests : IDisposable
     }
 
     [Fact]
+    public async Task Grbl_RereadsOffsetsAfterG10OnlyOnceIdle()
+    {
+        Greet("Grbl 1.1h ['$' for help]");
+        var seq = _controller.SendCommandAsync("G10 L20 X0 Y0", Plugin());
+        await WaitForWrite("G10 L20 X0 Y0\n");
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(seq)).Status);
+
+        // Still moving: Grbl would answer $# with error:8.
+        _controller.HandleIncomingData("<Run|MPos:0.000,0.000,0.000|FS:500,0>");
+        await Task.Delay(150);
+        Assert.DoesNotContain("$#\n", Writes());
+
+        _controller.HandleIncomingData("<Idle|MPos:0.000,0.000,0.000|FS:0,0>");
+        await WaitForWrite("$#\n");
+    }
+
+    [Fact]
     public async Task Grbl_UnsupportedLine_FailsWithoutReachingTheController()
     {
         Greet("Grbl 1.1h ['$' for help]");

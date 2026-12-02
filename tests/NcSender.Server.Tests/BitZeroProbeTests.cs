@@ -40,8 +40,8 @@ public class BitZeroProbeTests
         Assert.Contains("G0 X[[#<X1>-#<X2>]/2]", code);
         Assert.Contains("G0 Y[[#<Y1>-#<Y2>]/2]", code);
         // The seek never asks for more than the bore is wide.
-        Assert.Contains("G38.2 X8.35 F300", code);
-        Assert.Contains("G38.2 X-15.7 F300", code);
+        Assert.Contains("G38.2 X8.35 F150", code);
+        Assert.Contains("G38.2 X-15.7 F150", code);
         // Z is unknown: the tool stays in the bore.
         Assert.DoesNotContain(code, l => l.StartsWith('G') && l.Contains('Z'));
     }
@@ -59,7 +59,7 @@ public class BitZeroProbeTests
         // Out of the bore before anything moves sideways.
         Assert.Equal("G0 Z15", code[xy + 1]);
         Assert.Equal(over, code[xy + 2]);
-        Assert.Equal("G38.2 Z-20 F200", code[xy + 3]);
+        Assert.Equal("G38.2 Z-20 F150", code[xy + 3]);
         var z = code.IndexOf("G10 L20 Z13.42");
         Assert.True(z > xy);
         // Ends over the corner, above the probe, and does not come down again.

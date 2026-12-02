@@ -99,6 +99,13 @@ public interface IProtocolHandler
     bool NeedsGCodeStateRefresh(string command) => false;
 
     /// <summary>
+    /// True when the controller answers $# only while idle. Classic Grbl
+    /// rejects it with error:8 during a move, so the offset re-read after a
+    /// G10 waits for the machine to stop.
+    /// </summary>
+    bool OffsetsReadableOnlyWhenIdle => false;
+
+    /// <summary>
     /// Returns true if the command does NOT send an "ok" reply — the controller
     /// either reboots, disconnects, or otherwise drops the line into the void
     /// (e.g. grblHAL $REBOOT). The queue consumer writes the bytes and then
