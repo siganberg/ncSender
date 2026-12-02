@@ -595,6 +595,14 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             if (FrameBits(line) is not null) { value = 1; return true; }
             return line == SleepLine || line.StartsWith("$POLL", StringComparison.Ordinal);
         }
+        // A state frame carries its inputs as bits in the leading digits
+        // ("2:E:41:R"): bit 0 is the tool setter, bit 1 the tool sensor (IR
+        // beam). A sleeping board sends no frame, so its inputs are unknown.
+        if (field is "tls" or "ir" && FrameBits(line) is { } bits)
+        {
+            value = (long.Parse(bits, System.Globalization.CultureInfo.InvariantCulture) >> (field == "ir" ? 1 : 0)) & 1;
+            return true;
+        }
         var key = field + "=";
         var i = 0;
         while ((i = line.IndexOf(key, i, StringComparison.Ordinal)) >= 0)

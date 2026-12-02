@@ -70,6 +70,21 @@ public class DongleWaitTests
         Assert.Equal(expected, v);
     }
 
+    [Theory]
+    [InlineData("2:E:41:R", "ir", 1)]
+    [InlineData("2:E:41:R", "tls", 0)]
+    [InlineData("1:E:41:R", "tls", 1)]
+    [InlineData("0:S:12:R", "ir", 0)]
+    public void ReadField_SensorBitsOfAStateFrame(string line, string field, long expected)
+    {
+        Assert.True(DongleDeviceService.TryReadField(line, field, out var v));
+        Assert.Equal(expected, v);
+    }
+
+    [Fact]
+    public void ReadField_ASleepingBoardHasNoSensorReading() =>
+        Assert.False(DongleDeviceService.TryReadField("$SLEEP", "ir", out _));
+
     [Fact]
     public void ReadField_WholeTokenOnly() =>
         Assert.False(DongleDeviceService.TryReadField("status xpos=5", "pos", out _));
