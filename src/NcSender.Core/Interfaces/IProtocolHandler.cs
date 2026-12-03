@@ -106,6 +106,12 @@ public interface IProtocolHandler
     bool OffsetsReadableOnlyWhenIdle => false;
 
     /// <summary>
+    /// The controller reports lengths in inches when its $13 is 1, and nothing
+    /// else converts them: ncSender reads $13 and converts reports to mm.
+    /// </summary>
+    bool ReportsInchesWhenSet => false;
+
+    /// <summary>
     /// Returns true if the command does NOT send an "ok" reply — the controller
     /// either reboots, disconnects, or otherwise drops the line into the void
     /// (e.g. grblHAL $REBOOT). The queue consumer writes the bytes and then

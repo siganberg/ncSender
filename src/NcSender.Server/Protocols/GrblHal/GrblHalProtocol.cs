@@ -41,8 +41,14 @@ public partial class GrblHalProtocol : IProtocolHandler
             && !trimmed.Contains("FluidNC", StringComparison.OrdinalIgnoreCase);
     }
 
+    // $13=1 makes grblHAL report in inches (GrblHalInchReports).
+    public virtual bool ReportsInchesWhenSet => true;
+
+    // $13 comes first: the offsets $# lists are read knowing their unit.
     public string[] GetInitCommands()
-        => ["$G", "$#=_tool_offset", "$I", "$pinstate", "$#"];
+        => ReportsInchesWhenSet
+            ? ["$13", "$G", "$#=_tool_offset", "$I", "$pinstate", "$#"]
+            : ["$G", "$#=_tool_offset", "$I", "$pinstate", "$#"];
 
     public bool IsFireAndForget(string command)
     {

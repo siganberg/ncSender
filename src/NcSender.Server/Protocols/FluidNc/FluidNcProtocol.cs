@@ -25,6 +25,8 @@ public partial class FluidNcProtocol : GrblHalProtocol
     // No $EG/$ES/$ESH: its settings are a config.yaml tree, not $ numbers.
     public override bool SupportsSettingEnumeration => false;
     public override bool SupportsConfigFile => true;
+    // Inch reports ($13 / report_inches) are not handled for FluidNC.
+    public override bool ReportsInchesWhenSet => false;
 
     // grblHAL keeps the current tool through a reset; FluidNC sets it to T0, so
     // the translator keeps it in this file (null: not kept, for tests).

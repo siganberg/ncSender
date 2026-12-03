@@ -58,6 +58,8 @@ public partial class CncController : ICncController
     private IProtocolHandler? _activeProtocol;
     // Set for controllers that can't run lines as written (classic Grbl).
     private IGcodeTranslator? _translator;
+    // grblHAL with $13=1 reports in inches; converted to mm as lines come in.
+    private NcSender.Server.Protocols.GrblHal.GrblHalInchReports? _inchReports;
     // Completed by the next status report (see TranslationResult.Sync "?").
     private TaskCompletionSource? _statusWaiter;
     private PeriodicTimer? _pollTimer;
@@ -202,6 +204,7 @@ public partial class CncController : ICncController
             _greetingMessage = null;
             _activeProtocol = null;
             _translator = null;
+            _inchReports = null;
             _transport = transport;
 
             try
@@ -266,6 +269,7 @@ public partial class CncController : ICncController
         _greetingMessage = null;
         _activeProtocol = null;
         _translator = null;
+            _inchReports = null;
         EmitConnectionStatus("disconnected", false);
     }
 
@@ -345,6 +349,7 @@ public partial class CncController : ICncController
         _greetingMessage = null;
         _activeProtocol = null;
         _translator = null;
+            _inchReports = null;
 
         StopPolling();
         FlushQueue("connection-lost");
@@ -376,6 +381,7 @@ public partial class CncController : ICncController
         _greetingMessage = null;
         _activeProtocol = null;
         _translator = null;
+            _inchReports = null;
         FlushQueue("connection-error");
         EmitConnectionStatus("error", false);
     }
@@ -1232,6 +1238,11 @@ public partial class CncController : ICncController
             if (correcting.CorrectReport(trimmedData) is not { } corrected) return;
             trimmedData = corrected;
         }
+        if (_inchReports is { } inch)
+        {
+            if (inch.Observe(trimmedData)) RereadAfterReportUnitChange();
+            trimmedData = inch.Convert(trimmedData);
+        }
         _translator?.ObserveData(trimmedData);
         if (_activeProtocol?.RedirectProtocol(trimmedData) is { } redirect)
             SwitchProtocol(redirect);
@@ -1436,6 +1447,7 @@ public partial class CncController : ICncController
             _greetingMessage = line;
             _activeProtocol = handler;
             _translator = handler.CreateTranslator(() => _lastStatus);
+            _inchReports = handler.ReportsInchesWhenSet ? new() : null;
             _verificationCts?.Cancel();
             _logger.LogInformation("Detected {Protocol} controller: {Greeting}", handler.Name, line);
 
@@ -1465,11 +1477,21 @@ public partial class CncController : ICncController
         _logger.LogInformation("Controller greeted as {Old} but is {New}; switching", _activeProtocol?.Name, next.Name);
         _activeProtocol = next;
         _translator = next.CreateTranslator(() => _lastStatus);
+        _inchReports = next.ReportsInchesWhenSet ? new() : null;
         var systemMeta = new CommandOptions { Meta = new CommandMeta { SourceId = "system" } };
         foreach (var cmd in next.GetInitCommands())
             _ = SendCommandAsync(cmd, systemMeta);
         if (next.FullStatusRequestByte is { } statusByte && _transport is { } transport)
             _ = Task.Run(async () => { try { await transport.WriteRawAsync([statusByte]); } catch { /* ignore */ } });
+    }
+
+    // What was read in the other unit (work offsets, WCO) is read again.
+    private void RereadAfterReportUnitChange()
+    {
+        _logger.LogInformation("Controller reports in {Unit} ($13); values are read in mm", _inchReports?.Inches == true ? "inches" : "mm");
+        if (_activeProtocol?.FullStatusRequestByte is { } statusByte && _transport is { } transport)
+            _ = Task.Run(async () => { try { await transport.WriteRawAsync([statusByte]); } catch { /* ignore */ } });
+        _ = SendCommandAsync("$#", new CommandOptions { Meta = new CommandMeta { SourceId = "system" } });
     }
 
     private void HandleCommandOk()
@@ -1521,6 +1543,10 @@ public partial class CncController : ICncController
                 _logger.LogInformation("Z0 set with no tool loaded; there is no tool to measure, so it is not kept");
             StatusReportReceived?.Invoke(_lastStatus);
         }
+
+        // $13 set: reports change unit from here on.
+        if (cmd.RawCommand is not null && _inchReports?.Observe(cmd.RawCommand) == true)
+            RereadAfterReportUnitChange();
 
         // G10 L2/L20 sets work coordinate offsets — refresh WCO first, then G54-G59 values
         if (cmd.RawCommand is not null && G10WcoPattern().IsMatch(cmd.RawCommand))
