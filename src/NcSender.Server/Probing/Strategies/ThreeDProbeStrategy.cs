@@ -151,9 +151,13 @@ public static class ThreeDProbeStrategy
         var code = new List<string>();
         code.AddRange(GetZProbeRoutine(zOffset));
 
-        code.Add("G91");
+        // The Z routine put the units back (G20 on an inch setup); these
+        // distances are mm. The XY routine saves the units again, so they go
+        // back first.
+        code.Add("G21 G91");
         code.Add($"G0 X{F(xMove)}");
         code.Add($"G38.3 Z-{F(zPlunge + ZParkHeight)} F150");
+        code.Add("G[#<return_units>]");
 
         code.AddRange(GetXYProbeRoutine(selectedCorner, toolDiameter, skipPrepMove: true, zPlunge));
 

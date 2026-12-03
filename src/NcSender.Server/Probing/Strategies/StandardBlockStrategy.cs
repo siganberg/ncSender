@@ -27,7 +27,7 @@ public static class StandardBlockStrategy
     {
         return
         [
-            "(Probe Z - Standard Block)",
+            "(Probe Z - Generic Block)",
             "#<return_units> = [20 + #<_metric>]",
             "G21 G91",
             $"G38.2 Z-30 F{F(firstProbeFeedrate)}",
@@ -54,7 +54,7 @@ public static class StandardBlockStrategy
 
         return
         [
-            $"(Probe X - {selectedSide}, Standard Block, {F(bitDiameter)}mm bit)",
+            $"(Probe X - {selectedSide}, Generic Block, {F(bitDiameter)}mm bit)",
             "#<return_units> = [20 + #<_metric>]",
             "G10 L20 X0",
             "G91 G21",
@@ -82,7 +82,7 @@ public static class StandardBlockStrategy
 
         return
         [
-            $"(Probe Y - {selectedSide}, Standard Block, {F(bitDiameter)}mm bit)",
+            $"(Probe Y - {selectedSide}, Generic Block, {F(bitDiameter)}mm bit)",
             "#<return_units> = [20 + #<_metric>]",
             "G10 L20 Y0",
             "G91 G21",
@@ -125,7 +125,7 @@ public static class StandardBlockStrategy
 
         var code = new List<string>
         {
-            $"(Probe XY - {selectedCorner}, Standard Block, {F(bitDiameter)}mm bit)",
+            $"(Probe XY - {selectedCorner}, Generic Block, {F(bitDiameter)}mm bit)",
             "#<return_units> = [20 + #<_metric>]",
             "G91 G21"
         };
@@ -185,9 +185,13 @@ public static class StandardBlockStrategy
         var code = new List<string>();
         code.AddRange(GetZProbeRoutine(zThickness));
 
-        code.Add("G91");
+        // The Z routine put the units back (G20 on an inch setup); these
+        // distances are mm. The XY routine saves the units again, so they go
+        // back first.
+        code.Add("G21 G91");
         code.Add($"G0 X{F(xMove)}");
         code.Add($"G0 Z-{F(zProbeDistance + ZParkHeight)}");
+        code.Add("G[#<return_units>]");
 
         code.AddRange(GetXYProbeRoutine(selectedCorner, xyThickness, bitDiameter,
                                         skipPrepMove: true, zProbeDistance: zProbeDistance,

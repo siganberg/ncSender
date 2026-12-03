@@ -677,7 +677,7 @@ const probeTabs = [
   },
   {
     id: 'standard-block',
-    label: 'Standard Block',
+    label: 'Generic Block',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h12v12H3z"/><path d="M3 9l5-5h13v12l-6 5"/><path d="M15 9l6-5"/></svg>'
   },
   {
