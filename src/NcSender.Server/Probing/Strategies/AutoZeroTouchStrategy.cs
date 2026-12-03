@@ -67,7 +67,7 @@ public static class AutoZeroTouchStrategy
             code.Add("O100 ENDIF");
         }
 
-        code.Add($"G38.2 {axisUpper}{F(halfClearance * directionSign)} F150");
+        code.Add($"G38.2 {axisUpper}{F(halfClearance * directionSign)} F100");
         code.Add($"G0 {axisUpper}{F(-Bounce * directionSign)}");
         code.Add($"G38.2 {axisUpper}{F((Bounce + 1) * directionSign)} F75");
         code.Add(WaitCommand);
@@ -85,7 +85,7 @@ public static class AutoZeroTouchStrategy
                 code.Add("O100 ENDIF");
             }
 
-            code.Add($"G38.2 {axisUpper}{F(-halfClearance * directionSign)} F150");
+            code.Add($"G38.2 {axisUpper}{F(-halfClearance * directionSign)} F100");
             code.Add($"G0 {axisUpper}{F(Bounce * directionSign)}");
             code.Add($"G38.2 {axisUpper}{F(-(Bounce + 1) * directionSign)} F75");
             code.Add(WaitCommand);

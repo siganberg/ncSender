@@ -856,10 +856,14 @@ const currentToolDiameter = computed<number | null>(() => {
 });
 const currentToolLabel = computed(() =>
   currentToolDiameter.value === null ? '' : `Current Tool T${Number(appStore.status.tool) || 0} (${formatDiameter(currentToolDiameter.value)})`);
+// Current Tool is only the default. Once another diameter is picked the
+// dialog keeps that pick, until Current Tool is chosen again.
+const followCurrentTool = ref(true);
+const followCurrentToolBlock = ref(true);
 const useCurrentToolDiameter = () => {
   if (currentToolDiameter.value === null) return;
-  selectedBitDiameter.value = CURRENT_TOOL;
-  selectedStandardBlockBitDiameter.value = CURRENT_TOOL;
+  if (followCurrentTool.value) selectedBitDiameter.value = CURRENT_TOOL;
+  if (followCurrentToolBlock.value) selectedStandardBlockBitDiameter.value = CURRENT_TOOL;
 };
 watch(currentToolDiameter, (diameter, previous) => {
   if (diameter !== null) {
@@ -1529,6 +1533,8 @@ watch(() => props.show, async (isShown) => {
           selectedBitDiameter.value = settings.probe.selectedBitDiameter;
           savedBitDiameter.value = settings.probe.selectedBitDiameter;
         }
+        followCurrentTool.value = settings.probe?.followCurrentTool !== false;
+        followCurrentToolBlock.value = settings.probe?.['standard-block']?.followCurrentTool !== false;
         if (Array.isArray(settings.probe?.bitDiameters)) {
           customBitDiameters.value = settings.probe.bitDiameters;
         }
@@ -1621,6 +1627,8 @@ const toggleDropdown = () => {
 
 const selectDiameter = (value: string) => {
   selectedBitDiameter.value = value;
+  followCurrentTool.value = value === CURRENT_TOOL;
+  updateSettings({ probe: { followCurrentTool: followCurrentTool.value } }).catch(() => {});
   dropdownOpen.value = false;
 };
 
@@ -1713,6 +1721,8 @@ const toggleStandardBlockDropdown = () => {
 
 const selectStandardBlockDiameter = (value: string) => {
   selectedStandardBlockBitDiameter.value = value;
+  followCurrentToolBlock.value = value === CURRENT_TOOL;
+  updateSettings({ probe: { 'standard-block': { followCurrentTool: followCurrentToolBlock.value } } }).catch(() => {});
   standardBlockDropdownOpen.value = false;
 };
 
