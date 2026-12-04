@@ -927,11 +927,19 @@ public partial class JsPluginEngine : IJsPluginEngine
         // sendCommand(command, displayCommand?) — send one line to the
         // controller, outside any command batch (e.g. M61 Q0 from a sensor
         // watch). Does not wait; shown in the terminal like any other line.
+        // sendCommand(command, displayCommand, callback) reads instead: the
+        // line stays off the terminal and callback({ ok, lines }) gets what
+        // the controller answered, e.g. "$N".
         ctx.Set("sendCommand", new ClrFunction(engine, "sendCommand", (_thisObj, args) =>
         {
             var command = args.Length > 0 && args[0].IsString() ? args[0].AsString().Trim() : "";
             if (command.Length == 0) return JsValue.Undefined;
             var display = args.Length > 1 && args[1].IsString() ? args[1].AsString() : command;
+            if (args.Length > 2 && args[2] is ObjectInstance onReply)
+            {
+                _ = Task.Run(() => QueryControllerAsync(engine, pluginId, command, onReply));
+                return JsValue.Undefined;
+            }
             _ = Task.Run(async () =>
             {
                 try
@@ -1049,6 +1057,47 @@ public partial class JsPluginEngine : IJsPluginEngine
         AddHostApi(ctx, engine, pluginId);
 
         return ctx;
+    }
+
+    private async Task QueryControllerAsync(Engine engine, string pluginId, string command, JsValue onReply)
+    {
+        var lines = new List<string>();
+        void OnData(string data, string? _) { lock (lines) lines.Add(data); }
+        var ok = false;
+        _cncController.DataReceived += OnData;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var result = await _cncController.SendCommandAsync(command, new NcSender.Core.Models.CommandOptions
+            {
+                Meta = new NcSender.Core.Models.CommandMeta { SourceId = "system", Silent = true }
+            }, cts.Token);
+            ok = result.Status == "success";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "pluginContext.sendCommand got no answer for {PluginId}: {Command}", pluginId, command);
+        }
+        finally { _cncController.DataReceived -= OnData; }
+
+        string[] answer;
+        lock (lines) answer = [.. lines];
+        lock (_lock)
+        {
+            // Reloaded or unloaded since: this engine is gone.
+            if (!_plugins.TryGetValue(pluginId, out var s) || !ReferenceEquals(s.JintEngine, engine)) return;
+            try
+            {
+                var reply = new JsObject(engine);
+                reply.Set("ok", ok ? JsBoolean.True : JsBoolean.False);
+                reply.Set("lines", engine.Intrinsics.Array.Construct(answer.Select(l => (JsValue)new JsString(l)).ToArray()));
+                onReply.Call(reply);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "plugin {PluginId} sendCommand callback threw", pluginId);
+            }
+        }
     }
 
     private static GateOptions? JsValueToGateOptions(JsValue v, string pluginId)
