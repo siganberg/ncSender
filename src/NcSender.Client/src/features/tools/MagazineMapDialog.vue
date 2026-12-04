@@ -113,7 +113,11 @@
                 <b>{{ r.tool ? (r.tool.name || `T${r.toolId}`) : t('magazine.unknownTool') }}</b>
                 <small>{{ t('magazine.firstUsed', { line: r.line.toLocaleString() }) }}</small>
               </div>
-              <span v-if="!r.tool" class="mm__state mm__state--bad">
+              <span v-if="r.inSpindle" class="mm__state mm__state--ok">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+                {{ t('magazine.inSpindle') }}
+              </span>
+              <span v-else-if="!r.tool" class="mm__state mm__state--bad">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 3.5v.5" /></svg>
                 {{ t('magazine.notInLibrary') }}
               </span>
@@ -177,7 +181,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import Dialog from '../../components/Dialog.vue';
 import { api } from '../../lib/api.js';
 
@@ -188,6 +192,8 @@ const props = defineProps<{
   slotCount: number;
   // The Tool Library as tool changes see it (Tool ID numbering)
   tools: any[];
+  // Already in the spindle when the program starts: needs no slot
+  loadedTool?: number | null;
 }>();
 const emit = defineEmits<{ (e: 'close'): void; (e: 'mapped'): void }>();
 // English only: Community has no UI languages.
@@ -210,6 +216,7 @@ const MESSAGES: Record<string, string> = {
   unknownTool: "Unknown tool",
   firstUsed: "First used at line {line}",
   notInLibrary: "Not in Tool Library · by hand",
+  inSpindle: "In the spindle",
   inSlot: "In slot {n}",
   loadInto: "Load into slot {n}",
   byHand: "Change by hand",
@@ -254,8 +261,9 @@ const rows = computed(() => props.programTools.map(p => ({
   line: p.line,
   tool: byToolId.value.get(p.toolId) ?? null,
   slot: slotOf(p.toolId),
+  inSpindle: p.toolId === props.loadedTool && slotOf(p.toolId) === null,
 })));
-const missingCount = computed(() => rows.value.filter(r => r.slot === null).length);
+const missingCount = computed(() => rows.value.filter(r => r.slot === null && !r.inSpindle).length);
 
 // Tool ID -> slot it goes in (0: hand change). Suggested on open: empty slots
 // first, then slots whose tool this program doesn't use.
@@ -265,10 +273,14 @@ const suggest = () => {
   const spare = [...slots.value].filter(([, id]) => id !== null && !used.value.has(id)).map(([s]) => s);
   const free = empty.concat(spare);
   for (const r of rows.value) {
-    if (r.tool && r.slot === null) plan[r.toolId] = free.shift() ?? 0;
+    if (r.tool && r.slot === null && !r.inSpindle) plan[r.toolId] = free.shift() ?? 0;
   }
 };
 suggest();
+// Loaded by hand while this is open: it no longer takes a slot.
+watch(rows, (now) => {
+  for (const r of now) if (r.inSpindle) delete plan[r.toolId];
+});
 
 const loads = computed(() => Object.entries(plan)
   .filter(([, s]) => s > 0)

@@ -762,6 +762,7 @@
     :program-tools="magazineProgramTools"
     :slot-count="magazineSlots"
     :tools="libraryTools"
+    :loaded-tool="toolAlreadyLoaded"
     @close="showMagazineMap = false"
     @mapped="showMagazineMap = false"
   />
@@ -1132,10 +1133,17 @@ const magazineProgramTools = computed(() => {
     .filter(tn => tn > 0 && tn !== probe)
     .map(tn => ({ toolId: tn, line: toolFirstLines.value[tn] ?? 0 }));
 });
+// The tool in the spindle, when the program starts with it and never goes back
+// to it after another tool: its M6 is skipped, so there is nothing to load.
+const toolAlreadyLoaded = computed<number | null>(() => {
+  const tn = props.currentTool ?? 0;
+  return tn > 0 && toolsUsed.value[0] === tn && !toolsReselected.value.has(tn) ? tn : null;
+});
 const magazineMissingIds = computed<number[]>(() => {
   if (toolNumbering.value !== 'toolId' || !magazineSlots.value) return [];
   const inMagazine = new Set(legendEntries.value.filter(e => e.slot !== null && e.id !== null).map(e => e.id));
-  return magazineProgramTools.value.map(p => p.toolId).filter(tn => !inMagazine.has(tn));
+  return magazineProgramTools.value.map(p => p.toolId)
+    .filter(tn => !inMagazine.has(tn) && tn !== toolAlreadyLoaded.value);
 });
 // The map dialog has something to offer: a missing tool the library knows,
 // and a slot that is empty or holds a tool this program doesn't use.
@@ -1445,6 +1453,8 @@ let isInitialLoad = true; // Flag to prevent watchers from firing during initial
 const toolsUsed = ref<number[]>([]);
 // Tool -> line (1-based) of its first M6
 const toolFirstLines = ref<Record<number, number>>({});
+// Tools the program goes back to after another one (M6 T1, M6 T2, M6 T1)
+const toolsReselected = ref<Set<number>>(new Set());
 
 // Number of tools to display (from settings)
 const numberOfToolsToShow = ref<number>(0);
@@ -4985,6 +4995,9 @@ function extractToolsFromGCode(content: string): number[] {
   const order: number[] = [];
   const firstLines: Record<number, number> = {};
   toolFirstLines.value = firstLines;
+  const reselected = new Set<number>();
+  toolsReselected.value = reselected;
+  let last = -1;
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
@@ -5000,7 +5013,10 @@ function extractToolsFromGCode(content: string): number[] {
           seen.add(t);
           order.push(t);
           firstLines[t] = i + 1;
+        } else if (t !== last) {
+          reselected.add(t);
         }
+        last = t;
       }
     }
   }
