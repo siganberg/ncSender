@@ -14,14 +14,17 @@ public class JogManager : IJogManager
     private readonly ICommandProcessor _commandProcessor;
     private readonly IBroadcaster _broadcaster;
     private readonly ILogger<JogManager> _logger;
+    private readonly IFirmwareService? _firmware;
     private readonly ConcurrentDictionary<string, JogSession> _sessions = new();
 
-    public JogManager(ICncController controller, ICommandProcessor commandProcessor, IBroadcaster broadcaster, ILogger<JogManager> logger)
+    public JogManager(ICncController controller, ICommandProcessor commandProcessor, IBroadcaster broadcaster, ILogger<JogManager> logger,
+        IFirmwareService? firmware = null)
     {
         _controller = controller;
         _commandProcessor = commandProcessor;
         _broadcaster = broadcaster;
         _logger = logger;
+        _firmware = firmware;
     }
 
     public async Task HandleMessageAsync(string clientId, string type, JsonElement data)
@@ -88,6 +91,9 @@ public class JogManager : IJogManager
             Timeout.Infinite);
 
         _sessions[sessionId] = session;
+
+        if (_firmware is not null)
+            command = HeldJogLimits.Apply(command, _controller.LastStatus, (await _firmware.GetCachedAsync())?.Settings);
 
         // Route through CommandProcessor for safety checks (matches V1 pattern)
         var processorContext = new CommandProcessorContext
