@@ -514,5 +514,17 @@ export function registerCoreKeyboardActions(): void {
     isEnabled: () => keyBindingStore.isInputActive.value
   });
 
+  commandRegistry.register({
+    id: 'FocusTerminalInput',
+    label: 'Type in Terminal',
+    group: 'Terminal',
+    description: 'Open the Terminal tab and put the cursor in its command box',
+    handler: () => {
+      window.dispatchEvent(new Event('terminal-focus-shortcut'));
+    },
+    isEnabled: () => keyBindingStore.isInputActive.value,
+    keyboardOnly: true
+  });
+
   coreActionsRegistered = true;
 }

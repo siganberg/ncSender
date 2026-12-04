@@ -27,6 +27,8 @@ export interface CommandAction {
   handler: CommandHandler;
   isEnabled?: () => boolean;
   requiresLongPress?: boolean;
+  /** Needs a keyboard to be any use: not offered for gamepad buttons. */
+  keyboardOnly?: boolean;
 }
 
 interface CommandState {

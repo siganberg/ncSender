@@ -553,7 +553,8 @@ const groups = computed(() => {
 
   const byGroup = new Map<string, { label: string; jog: boolean; mode: boolean; pad: Action[]; rows: Action[] }>();
   const actions = Object.values(registryState.actions)
-    .filter((action) => !HIDDEN.includes(action.id) && !STICK_IDS.includes(action.id) && matches(action))
+    .filter((action) => !HIDDEN.includes(action.id) && !STICK_IDS.includes(action.id)
+      && !(action.keyboardOnly && tab.value === 'gamepad') && matches(action))
     .sort((a, b) => a.label.localeCompare(b.label));
   // The gamepad's jog mode is a card of its own (not while searching).
   const modeCard = tab.value === 'gamepad' && !query ? { label: L('jogMode'), jog: false, mode: true, pad: [] as Action[], rows: [] as Action[] } : null;

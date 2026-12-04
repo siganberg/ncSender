@@ -95,6 +95,7 @@
       </div>
       <form class="console-input" @submit.prevent="sendCommand">
         <textarea
+          ref="terminalInput"
           class="console-input__textarea"
           :placeholder="connected ? 'Send command(s)' : 'Connect to CNC to send commands'"
           v-model="commandToSend"
@@ -1759,6 +1760,17 @@ const navigateHistory = (direction: 'up' | 'down') => {
   }
 };
 
+// The Controls shortcut: into the command box, in the larger view if it's open.
+const terminalInput = ref<HTMLTextAreaElement | null>(null);
+const modalCommandInput = ref<HTMLTextAreaElement | null>(null);
+const focusTerminalInput = async () => {
+  if (!showTerminalModal.value) {
+    activeTab.value = 'terminal';
+    await nextTick();
+  }
+  (showTerminalModal.value ? modalCommandInput.value : terminalInput.value)?.focus();
+};
+
 let unsubscribeHistory;
 let unsubscribePluginsChanged;
 
@@ -1783,6 +1795,8 @@ onMounted(() => {
     }
   });
 
+  window.addEventListener('terminal-focus-shortcut', focusTerminalInput);
+
   // Listen for plugin tool changes from WebSocket
   unsubscribePluginsChanged = api.on('plugins:tools-changed', () => {
     // Reload tool menu items when any plugin is enabled/disabled/reloaded
@@ -1791,6 +1805,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('terminal-focus-shortcut', focusTerminalInput);
   if (typeof unsubscribeHistory === 'function') {
     unsubscribeHistory();
     unsubscribeHistory = undefined;
