@@ -267,13 +267,13 @@
                 <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
               </svg>
               <input
-                type="text"
+                type="search"
                 v-model="findQuery"
                 placeholder="Find"
                 @input="onFindInput"
                 @keydown.enter.prevent="goToNextFind"
                 @keydown.shift.enter.prevent="goToPreviousFind"
-                class="find-input"
+                class="find-input find-input--own-clear"
               />
               <span v-if="findResultText" class="find-results">{{ findResultText }}</span>
               <button v-if="findQuery" @click="clearFind" class="find-clear-btn" title="Clear" aria-label="Clear">
@@ -323,7 +323,7 @@
                 <path d="M4 7h11" /><path d="m12 4 3 3-3 3" /><path d="M20 17H9" /><path d="m12 14-3 3 3 3" />
               </svg>
               <input
-                type="text"
+                type="search"
                 v-model="replaceQuery"
                 placeholder="Replace"
                 @keydown.enter.prevent="replaceNext"
@@ -1668,6 +1668,12 @@ const loadCommandHistory = async () => {
 const handleKeyDown = (event: KeyboardEvent) => {
   const target = event.target as HTMLTextAreaElement | HTMLInputElement | null;
   if (!target) return;
+
+  // ESC hands the keyboard back to the jog shortcuts; the typed command stays.
+  if (event.key === 'Escape') {
+    target.blur();
+    return;
+  }
 
   if (event.key === 'Enter' && !(event.shiftKey || event.altKey) && !(event.metaKey || event.ctrlKey)) {
     event.preventDefault();
@@ -3322,6 +3328,10 @@ h2 {
   color: var(--color-text-primary);
   font-size: 1.05rem;
   outline: none;
+}
+
+.find-input--own-clear::-webkit-search-cancel-button {
+  display: none;
 }
 
 .find-input::placeholder {

@@ -14,7 +14,7 @@ import { ref, onMounted } from 'vue';
 let cached: boolean | null = null;
 let inflight: Promise<boolean> | null = null;
 
-async function detect(): Promise<boolean> {
+export async function detect(): Promise<boolean> {
   if (cached !== null) return cached;
   if (inflight) return inflight;
 

@@ -630,7 +630,8 @@
             <!-- Header with search and submit -->
             <div class="firmware-header">
               <input
-                type="text"
+                type="search"
+                v-autofocus-search
                 v-model="firmwareSearchQuery"
                 placeholder="Search Firmware Settings..."
                 class="firmware-search-input"
@@ -1153,6 +1154,7 @@ import { useUpdateCenter } from './composables/use-update-center';
 import ControlsTab from './features/controls/ControlsTab.vue';
 import PluginsTab from './features/plugins/PluginsTab.vue';
 import ToolsTab from './features/tools/ToolsTab.vue';
+import { vAutofocusSearch } from '@/lib/autofocus-search';
 import MagazineSizeSelect from './features/tools/MagazineSizeSelect.vue';
 import LogsTab from './features/logs/LogsTab.vue';
 import ConfigTab from './features/config/ConfigTab.vue';

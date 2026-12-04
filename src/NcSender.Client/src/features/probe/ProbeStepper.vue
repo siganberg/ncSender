@@ -1,7 +1,7 @@
 <!--
   A number for the probe dialog, sized for a touch screen: − [value unit] +.
-  A press steps to the next whole step; holding repeats, faster the longer it
-  is held. The value can still be typed, with a unit if it is in another one
+  A press steps to the next whole step; holding repeats, in jumps that grow to
+  ten and then a hundred steps. Tab goes from field to field. The value can still be typed, with a unit if it is in another one
   (1/4", 6mm, 100ipm: see lib/unit-input). `change` fires when a press ends or
   the field is left: the moment to save.
 -->
@@ -10,6 +10,7 @@
     <button
       type="button"
       class="pst__btn"
+      tabindex="-1"
       :disabled="disabled || atMin"
       aria-label="−"
       @pointerdown.prevent="hold(-1)"
@@ -38,6 +39,7 @@
     <button
       type="button"
       class="pst__btn"
+      tabindex="-1"
       :disabled="disabled || atMax"
       aria-label="+"
       @pointerdown.prevent="hold(1)"
@@ -82,8 +84,8 @@ watch(shown, (v) => showValue(input.value, v), { flush: 'post' });
 const atMin = computed(() => current.value != null && current.value <= props.min + 1e-9);
 const atMax = computed(() => current.value != null && current.value >= props.max - 1e-9);
 
-const bump = (dir: number) => {
-  const step = props.step;
+const bump = (dir: number, times = 1) => {
+  const step = props.step * times;
   const cur = current.value ?? 0;
   const next = dir > 0 ? Math.floor(cur / step + 1e-6) + 1 : Math.ceil(cur / step - 1e-6) - 1;
   const v = Math.min(props.max, Math.max(props.min, next * step));
@@ -96,13 +98,21 @@ const release = () => {
   if (timer) { clearTimeout(timer); timer = null; }
   if (held) { held = false; emit('change'); }
 };
+// Held, the jumps grow: ten steps at a time after a moment, then a hundred.
+// A short range never jumps.
+const jump = (repeats: number) => {
+  let times = repeats >= 16 ? 100 : repeats >= 8 ? 10 : 1;
+  const range = props.max - props.min;
+  while (times > 1 && Number.isFinite(range) && props.step * times * 5 > range) times /= 10;
+  return times;
+};
 const hold = (dir: number) => {
   release();
   held = true;
   bump(dir);
-  let delay = 400;
-  const again = () => { bump(dir); delay = Math.max(50, delay * 0.8); timer = setTimeout(again, delay); };
-  timer = setTimeout(again, delay);
+  let repeats = 0;
+  const again = () => { repeats += 1; bump(dir, jump(repeats)); timer = setTimeout(again, 120); };
+  timer = setTimeout(again, 400);
 };
 onBeforeUnmount(() => { if (timer) clearTimeout(timer); });
 

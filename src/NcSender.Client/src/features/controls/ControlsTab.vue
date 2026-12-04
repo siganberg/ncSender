@@ -26,7 +26,7 @@
       <div class="ct__top">
         <label class="ct__find">
           <span>{{ L('find') }}</span>
-          <input v-model="searchQuery" type="text" class="ct__find-input" :placeholder="L('searchPlaceholder')" />
+          <input v-model="searchQuery" type="search" v-autofocus-search class="ct__find-input" :placeholder="L('searchPlaceholder')" />
         </label>
         <div class="ct__tabs" role="tablist">
           <button
@@ -250,6 +250,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { vAutofocusSearch } from '@/lib/autofocus-search';
 import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import Dialog from '@/components/Dialog.vue';
 import ConfirmPanel from '@/components/ConfirmPanel.vue';

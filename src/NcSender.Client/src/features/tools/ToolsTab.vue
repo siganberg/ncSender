@@ -24,7 +24,8 @@
         <!-- One box for every column: see tool-search.ts for what it reads. -->
         <div class="tool-search-wrap">
           <input
-            type="text"
+            type="search"
+            v-autofocus-search
             class="tool-search"
             v-model="searchQuery"
             autocomplete="off"
@@ -32,7 +33,7 @@
             placeholder='Search tools: ball, 6mm, 1/4", <4mm, t12'
           >
           <span v-if="searchQuery" class="tool-search__count">{{ filteredTools.length }} of {{ tools.length }}</span>
-          <button v-if="searchQuery" type="button" class="tool-search__clear" aria-label="Clear search" @click="searchQuery = ''">×</button>
+          <button v-if="searchQuery" type="button" class="tool-search__clear" aria-label="Clear search" @click="searchQuery = ''"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
         </div>
         <button class="import-export-button" @click="importTools">Import</button>
         <button class="import-export-button" @click="exportTools">{{ isKiosk ? 'Save' : 'Export' }}</button>
@@ -549,6 +550,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { vAutofocusSearch } from '@/lib/autofocus-search';
 import { api } from '../../lib/api.js';
 import Dialog from '../../components/Dialog.vue';
 import ConfirmPanel from '../../components/ConfirmPanel.vue';
@@ -1606,13 +1608,17 @@ onUnmounted(() => {
   height: 26px;
   padding: 0 !important;
   min-width: 0 !important;
-  border: 1px solid var(--color-border) !important;
-  border-radius: var(--radius-small) !important;
-  background: var(--color-surface) !important;
-  color: var(--color-text-primary) !important;
-  font-size: 1rem;
-  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none !important;
+  background: transparent !important;
+  color: #93a2b4 !important;
   cursor: pointer;
+}
+
+.tool-search__clear:hover {
+  color: var(--color-text-primary) !important;
 }
 
 .tool-search-chips {
@@ -1681,6 +1687,10 @@ onUnmounted(() => {
 
 .tool-search::placeholder {
   color: var(--color-text-secondary);
+}
+
+.tool-search::-webkit-search-cancel-button {
+  display: none;
 }
 
 .import-export-button {
