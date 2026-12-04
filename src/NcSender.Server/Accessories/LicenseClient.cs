@@ -55,6 +55,10 @@ public static class LicenseClient
 
         HttpResponseMessage response;
         try { response = await http.SendAsync(request, ct).ConfigureAwait(false); }
+        catch (HttpRequestException ex) when (ActivationConnection.IsCertificateError(ex))
+        {
+            return new Result(false, "", false, ActivationConnection.CheckClockMessage);
+        }
         catch (Exception ex) { return new Result(false, "", false, $"Could not reach the activation server: {ex.Message}"); }
 
         var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);

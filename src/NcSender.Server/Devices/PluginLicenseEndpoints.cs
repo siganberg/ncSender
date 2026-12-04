@@ -98,6 +98,9 @@ public static class PluginLicenseEndpoints
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to reach activation server for {Op}/{Product}", label, product);
+            if (Accessories.ActivationConnection.IsCertificateError(ex))
+                return Results.Json(new ApiError(Accessories.ActivationConnection.CheckClockMessage),
+                    NcSenderJsonContext.Default.ApiError, statusCode: StatusCodes.Status502BadGateway);
             return Results.StatusCode(StatusCodes.Status502BadGateway);
         }
     }

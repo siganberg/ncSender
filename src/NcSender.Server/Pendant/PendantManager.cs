@@ -261,7 +261,7 @@ public class PendantManager : IPendantManager
         // Call activation server
         _logger.LogInformation("Calling activation server for WiFi pendant");
         using var http = new HttpClient();
-        var activationResponse = await http.PostAsync(ActivationApiUrl,
+        var activationResponse = await Accessories.ActivationConnection.PostAsync(http, ActivationApiUrl,
             new StringContent(
                 $$$"""{"installationId":"{{{installationId}}}","machineHash":"{{{deviceId}}}","product":"ncSenderPendant"}""",
                 System.Text.Encoding.UTF8, "application/json")
@@ -303,7 +303,7 @@ public class PendantManager : IPendantManager
         // Call activation server
         _logger.LogInformation("Calling activation server for USB pendant");
         using var http = new HttpClient();
-        var activationResponse = await http.PostAsync(ActivationApiUrl,
+        var activationResponse = await Accessories.ActivationConnection.PostAsync(http, ActivationApiUrl,
             new StringContent(
                 $$$"""{"installationId":"{{{installationId}}}","machineHash":"{{{deviceId}}}","product":"ncSenderPendant"}""",
                 System.Text.Encoding.UTF8, "application/json")
@@ -453,7 +453,7 @@ public class PendantManager : IPendantManager
 
         _logger.LogInformation("Calling activation server for Wireless USB dongle");
         using var http = new HttpClient();
-        var activationResponse = await http.PostAsync(ActivationApiUrl,
+        var activationResponse = await Accessories.ActivationConnection.PostAsync(http, ActivationApiUrl,
             new StringContent(
                 $$$"""{"installationId":"{{{installationId}}}","machineHash":"{{{status.DeviceId}}}","product":"{{{status.Product}}}"}""",
                 System.Text.Encoding.UTF8, "application/json")
