@@ -480,44 +480,55 @@
 
     <!-- Slot Selector Popup -->
     <Teleport to="body">
-      <div v-if="showSlotSelector" class="slot-selector-overlay" @click="closeSlotSelector">
+      <div v-if="showSlotSelector" class="slot-selector-overlay" @click="onSlotOverlayClick">
         <div
+          ref="slotSelectorPopup"
           class="slot-selector-popup"
-          :style="{ top: slotSelectorPosition.top + 'px', left: slotSelectorPosition.left + 'px' }"
+          :class="`slot-selector-popup--${slotSelectorSide}`"
+          :style="{ ...slotSelectorPosition, '--slot-columns': slotSelectorColumns }"
           @click.stop
         >
-          <div class="slot-selector-header">Assign to Slot</div>
-          <div class="slot-selector-list">
-            <div
-              class="slot-selector-item"
-              :class="{ 'slot-selector-item--active': slotSelectorTool?.toolNumber === null }"
-              @click="selectSlot(null)"
-            >
-              None (Not in magazine)
-            </div>
-            <div
+          <div class="slot-selector-header">
+            <b>Put T{{ slotSelectorTool?.toolId }} in</b>
+            <span>{{ slotSelectorTool?.name }}</span>
+          </div>
+          <div class="slot-selector-grid slot-selector-grid--slots">
+            <button
               v-for="num in (toolCount || 0)"
               :key="num"
-              class="slot-selector-item"
+              type="button"
+              class="slot-selector-tile"
               :class="{
-                'slot-selector-item--active': slotSelectorTool?.toolNumber === num,
-                'slot-selector-item--occupied': getToolForSlot(num) && getToolForSlot(num)?.id !== slotSelectorTool?.id
+                'slot-selector-tile--active': slotSelectorTool?.toolNumber === num,
+                'slot-selector-tile--empty': !getToolForSlot(num)
               }"
               @click="selectSlot(num)"
             >
-              Slot{{ num }}{{ getSlotSelectorInfo(num) }}
-            </div>
-            <div
+              <span class="slot-selector-tile-label">Slot {{ num }}</span>
+              <span class="slot-selector-tile-tool">{{ getToolForSlot(num) ? `T${getToolForSlot(num)?.toolId}` : 'Empty' }}</span>
+            </button>
+          </div>
+          <div class="slot-selector-grid">
+            <button
               v-if="probeSlot"
-              class="slot-selector-item"
+              type="button"
+              class="slot-selector-tile"
               :class="{
-                'slot-selector-item--active': slotSelectorTool?.toolNumber === probeSlot,
-                'slot-selector-item--occupied': getToolForSlot(probeSlot) && getToolForSlot(probeSlot)?.id !== slotSelectorTool?.id
+                'slot-selector-tile--active': slotSelectorTool?.toolNumber === probeSlot,
+                'slot-selector-tile--empty': !getToolForSlot(probeSlot)
               }"
               @click="selectSlot(probeSlot)"
             >
-              Probe (T{{ probeSlot }}){{ getSlotSelectorInfo(probeSlot) }}
-            </div>
+              <span class="slot-selector-tile-label">Probe</span>
+              <span class="slot-selector-tile-tool">{{ getToolForSlot(probeSlot) ? `T${getToolForSlot(probeSlot)?.toolId}` : 'Empty' }}</span>
+            </button>
+            <button
+              type="button"
+              class="slot-selector-tile slot-selector-tile--none"
+              :class="{ 'slot-selector-tile--active': slotSelectorTool?.toolNumber == null }"
+              :style="{ gridColumn: probeSlot ? '2 / -1' : '1 / -1' }"
+              @click="selectSlot(null)"
+            >Not in the magazine</button>
           </div>
         </div>
       </div>
@@ -549,7 +560,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { vAutofocusSearch } from '@/lib/autofocus-search';
 import { api } from '../../lib/api.js';
 import Dialog from '../../components/Dialog.vue';
@@ -752,7 +763,13 @@ const visibleSlots = 18;
 // Slot selector popup state
 const showSlotSelector = ref(false);
 const slotSelectorTool = ref<Tool | null>(null);
-const slotSelectorPosition = ref({ top: 0, left: 0 });
+const slotSelectorPopup = ref<HTMLElement | null>(null);
+const slotSelectorPosition = ref<Record<string, string>>({});
+const slotSelectorSide = ref<'right' | 'below' | 'above'>('right');
+const slotSelectorColumns = computed(() => {
+  const count = props.toolCount || 0;
+  return count > 8 ? 6 : count === 5 || count === 6 ? 3 : 4;
+});
 
 // Tool form data
 const defaultToolForm = () => ({
@@ -905,15 +922,49 @@ const scrollToToolInSlot = (slotNum: number) => {
   }
 };
 
-const openSlotSelector = (tool: Tool, event: MouseEvent) => {
-  const target = event.currentTarget as HTMLElement;
-  const rect = target.getBoundingClientRect();
-  slotSelectorPosition.value = {
-    top: rect.bottom + 4,
-    left: rect.left
-  };
+// Beside the Tool ID with its caret on it, moved up or down to stay on screen.
+// Where there's no room beside it (portrait), below or above it. More slots
+// than fit scroll.
+const openSlotSelector = async (tool: Tool, event: MouseEvent) => {
+  // The number and its slot badge: the cell around them is much wider.
+  const range = document.createRange();
+  range.selectNodeContents(event.currentTarget as HTMLElement);
+  const rect = range.getBoundingClientRect();
   slotSelectorTool.value = tool;
+  slotSelectorPosition.value = { visibility: 'hidden' };
   showSlotSelector.value = true;
+  await nextTick();
+  const popup = slotSelectorPopup.value;
+  if (!popup) return;
+  const gap = 12, margin = 8, corner = 20;
+  const width = popup.offsetWidth, height = popup.offsetHeight;
+  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+  if (rect.right + gap + width + margin <= window.innerWidth) {
+    const shown = Math.min(height, window.innerHeight - 2 * margin);
+    const middle = rect.top + rect.height / 2;
+    const top = clamp(middle - shown / 2, margin, window.innerHeight - margin - shown);
+    slotSelectorSide.value = 'right';
+    slotSelectorPosition.value = {
+      left: `${rect.right + gap}px`,
+      top: `${top}px`,
+      maxHeight: `${shown}px`,
+      '--caret': `${clamp(middle - top, corner, shown - corner)}px`
+    };
+  } else {
+    const below = window.innerHeight - rect.bottom - gap - margin;
+    const above = rect.top - gap - margin;
+    const opensBelow = height <= below || below >= above;
+    const left = clamp(rect.left - corner, margin, window.innerWidth - width - margin);
+    slotSelectorSide.value = opensBelow ? 'below' : 'above';
+    slotSelectorPosition.value = {
+      left: `${left}px`,
+      maxHeight: `${opensBelow ? below : above}px`,
+      '--caret': `${clamp(rect.left + rect.width / 2 - left, corner, width - corner)}px`,
+      ...(opensBelow ? { top: `${rect.bottom + gap}px` } : { bottom: `${window.innerHeight - rect.top + gap}px` })
+    };
+  }
+  await nextTick();
+  popup.querySelector('.slot-selector-grid--slots .slot-selector-tile--active')?.scrollIntoView({ block: 'nearest' });
 };
 
 const closeSlotSelector = () => {
@@ -921,21 +972,13 @@ const closeSlotSelector = () => {
   slotSelectorTool.value = null;
 };
 
-const getSlotSelectorInfo = (slotNum: number) => {
-  if (!slotSelectorTool.value) return '';
-
-  // If this is the current tool's slot, show "Current"
-  if (slotSelectorTool.value.toolNumber === slotNum) {
-    return ' (Current)';
-  }
-
-  // Find if another tool is using this slot
-  const assignedTool = tools.value.find(t => t.toolNumber === slotNum);
-  if (assignedTool) {
-    return ` (Swap with #${assignedTool.toolId})`;
-  }
-
-  return '';
+// A click outside closes it; on another tool's ID it moves there instead.
+const onSlotOverlayClick = (event: MouseEvent) => {
+  const openId = slotSelectorTool.value?.id;
+  closeSlotSelector();
+  const cell = document.elementsFromPoint(event.clientX, event.clientY)
+    .find((el) => !el.closest('.slot-selector-overlay'))?.closest<HTMLElement>('.tool-id-cell--clickable');
+  if (cell && cell.closest('tr')?.dataset.toolId !== String(openId)) cell.click();
 };
 
 const selectSlot = async (slotNum: number | null) => {
@@ -2408,53 +2451,124 @@ onUnmounted(() => {
 
 .slot-selector-popup {
   position: fixed;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  min-width: 200px;
-  max-height: 300px;
+  box-sizing: border-box;
+  width: min(calc(var(--slot-columns) * 92px + 28px), calc(100vw - 16px));
+  --slot-popup-line: color-mix(in srgb, var(--color-text-primary) 28%, var(--color-surface-muted));
+  padding: 14px;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--slot-popup-line);
+  border-radius: 12px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4);
   display: flex;
   flex-direction: column;
+  gap: 8px;
   z-index: 99999;
 }
 
+/* The caret: a turned square whose two outer edges carry the border. */
+.slot-selector-popup::before {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: inherit;
+  border: 1px solid var(--slot-popup-line);
+  border-right: none;
+  border-top: none;
+}
+
+.slot-selector-popup--right::before {
+  left: -8px;
+  top: var(--caret);
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.slot-selector-popup--below::before {
+  top: -8px;
+  left: var(--caret);
+  transform: translateX(-50%) rotate(135deg);
+}
+
+.slot-selector-popup--above::before {
+  bottom: -8px;
+  left: var(--caret);
+  transform: translateX(-50%) rotate(-45deg);
+}
+
 .slot-selector-header {
-  padding: 10px 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+}
+
+.slot-selector-header span {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 0.85rem;
-  font-weight: 600;
   color: var(--color-text-secondary);
-  border-bottom: 1px solid var(--color-border);
+}
+
+.slot-selector-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--slot-columns), minmax(0, 1fr));
+  gap: 8px;
   flex-shrink: 0;
 }
 
-.slot-selector-list {
+.slot-selector-grid--slots {
+  flex: 0 1 auto;
+  min-height: 60px;
   overflow-y: auto;
-  flex: 1;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
-.slot-selector-item {
-  padding: 8px 12px;
-  font-size: 0.85rem;
+.slot-selector-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 60px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-text-primary) 12%, var(--color-surface-muted));
   color: var(--color-text-primary);
+  font: inherit;
   cursor: pointer;
-  transition: background 0.1s ease;
 }
 
-.slot-selector-item:hover {
-  background: var(--color-surface-muted);
+.slot-selector-tile:hover {
+  box-shadow: inset 0 0 0 2px var(--color-accent);
 }
 
-.slot-selector-item--active {
+.slot-selector-tile-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.slot-selector-tile-tool {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.slot-selector-tile--empty {
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+}
+
+.slot-selector-tile--none {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.slot-selector-tile--active {
   background: var(--color-accent);
   color: white;
-}
-
-.slot-selector-item--active:hover {
-  background: var(--color-accent);
-}
-
-.slot-selector-item--occupied {
-  color: var(--color-warning, #f59e0b);
 }
 </style>
