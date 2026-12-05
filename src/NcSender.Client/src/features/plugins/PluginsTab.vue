@@ -2555,7 +2555,7 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 4px 12px;
   border-radius: 999px;
-  background: #10b981;
+  background: var(--color-accent);
   color: #fff;
   font-size: 0.62rem;
   font-weight: 700;
