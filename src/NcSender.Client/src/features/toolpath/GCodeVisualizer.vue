@@ -3624,6 +3624,7 @@ const handleGCodeUpdate = async (data: { filename: string; content?: string; tim
 
     // Fit camera to content with automatic centering and zoom
     const gcodeBounds = gcodeVisualizer.getBounds();
+    currentGCodeBounds = null;
     if (gcodeBounds && gcodeBounds.size.length() > 0) {
       currentGCodeBounds = gcodeBounds; // Store bounds for later use
       // Fit to current view (honors user's selection / default)
@@ -3714,6 +3715,16 @@ const handleGCodeClear = () => {
   toolsUsed.value = [];
   if (fileInput.value) {
     fileInput.value.value = '';
+  }
+  // With nothing loaded, Auto-Fit shows the whole machine work area.
+  currentGCodeBounds = null;
+  if (autoFitMode.value && !spindleViewMode.value) {
+    if (props.view === 'split') {
+      updateSplitViewCameras();
+    } else {
+      fitCameraToBounds(getGridBounds());
+      restoreCamera(props.view);
+    }
   }
   requestRender();
 };
@@ -3996,7 +4007,9 @@ const programLoaded = (bounds: any) => {
   saveCameraMemory();
 };
 
-// Applied after the view's default fit, which sets the clipping planes
+// Applied after the view's default fit, which sets the clipping planes.
+// Auto-Fit with no program keeps only the angle: the saved pan and zoom
+// framed a program that isn't there, and the fit shows the whole machine.
 const restoreCamera = (view: string) => {
   if (!camera || !isCameraView(view)) return;
   const saved = cameraMemory[view];
@@ -4008,7 +4021,8 @@ const restoreCamera = (view: string) => {
     saveCameraMemory();
     return;
   }
-  if (saved.height && saved.height > 0) {
+  const angleOnly = autoFitMode.value && !currentGCodeBounds;
+  if (saved.height && saved.height > 0 && !angleOnly) {
     const aspect = (camera.right - camera.left) / (camera.top - camera.bottom);
     camera.top = saved.height / 2;
     camera.bottom = -saved.height / 2;
