@@ -120,7 +120,12 @@
               <!-- Inputs of connected accessories (RapidChangeATC Air, Wireless I/O). -->
               <div v-for="pin in accessoryPins.list" :key="pin.key" class="pin-item">
                 <span class="pin-name">{{ pin.label }}</span>
-                <span :class="['pin-led', { 'pin-led--active': pin.triggered, 'pin-led--off': !pin.known }]"></span>
+                <span :class="['pin-led', {
+                  'pin-led--active': pin.triggered && !pin.plain,
+                  'pin-led--on': pin.triggered && pin.plain,
+                  'pin-led--clear': pin.known && !pin.triggered && pin.plain,
+                  'pin-led--off': !pin.known
+                }]"></span>
               </div>
             </div>
           </div>
@@ -313,7 +318,7 @@ const getPinState = (pinKey: string): boolean => {
 // The controller's pins, and the accessories' own inputs listed with them.
 const hasAnyPinTriggered = computed(() => {
   const pnString = store.status.Pn || '';
-  return pnString.length > 0 || accessoryPins.list.some((pin) => pin.triggered);
+  return pnString.length > 0 || accessoryPins.list.some((pin) => pin.triggered && !pin.plain);
 });
 
 // Probe pin state: Pn:P (server normalizes across protocols)
@@ -647,6 +652,18 @@ const onVersionClick = () => {
 /* An accessory that is asleep or out of range: no state to show. */
 .pin-led--off {
   background: var(--color-border);
+  box-shadow: none;
+}
+
+/* An input where on is as normal as off. */
+.pin-led--on {
+  background: var(--color-accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--color-accent) 70%, transparent);
+}
+.pin-led--clear {
+  box-sizing: border-box;
+  background: transparent;
+  border: 2px solid color-mix(in srgb, var(--color-text-secondary) 60%, transparent);
   box-shadow: none;
 }
 

@@ -11,8 +11,11 @@
 import { reactive } from 'vue';
 import { api } from './api.js';
 
-/** `known` is false while the accessory is not answering: the row shows no state. */
-export interface AccessoryPin { key: string; label: string; triggered: boolean; known: boolean }
+/**
+ * `known` is false while the accessory is not answering: the row shows no state.
+ * `plain`: on is as normal as off (a tool in the spindle), so it is no warning.
+ */
+export interface AccessoryPin { key: string; label: string; triggered: boolean; known: boolean; plain?: boolean }
 
 interface Seen { registered: boolean; connected: boolean; payload: string }
 
@@ -79,7 +82,7 @@ export function pinsOf(name: string, payload: string, known = true): AccessoryPi
     // "status … in0=0 in1=1 …" or "in 2 1 in0=0 in1=1 …", already inverted by the server.
     const pins: AccessoryPin[] = [];
     for (const m of payload.matchAll(/(?:^|\s)in(\d+)=(\d+)/g))
-      pins.push(pin(m[1], `I/O In ${Number(m[1]) + 1}`, m[2] !== '0'));
+      pins.push({ ...pin(m[1], `I/O In ${Number(m[1]) + 1}`, m[2] !== '0'), plain: true });
     return pins.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   }
   return [];
