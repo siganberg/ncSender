@@ -560,7 +560,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
+import { pushEscapeHandler } from '@/lib/escape-stack';
 import { vAutofocusSearch } from '@/lib/autofocus-search';
 import { api } from '../../lib/api.js';
 import Dialog from '../../components/Dialog.vue';
@@ -1165,6 +1166,15 @@ const closeToolForm = () => {
   formErrors.value = {};
 };
 
+const releaseEscapes: Record<string, () => void> = {};
+const closeOnEscape = (key: string, open: boolean, close: () => void) => {
+  releaseEscapes[key]?.();
+  delete releaseEscapes[key];
+  if (open) releaseEscapes[key] = pushEscapeHandler(close);
+};
+watch(showToolForm, (open) => closeOnEscape('toolForm', open, closeToolForm));
+watch(showSlotSelector, (open) => closeOnEscape('slotSelector', open, closeSlotSelector));
+
 const validateToolForm = () => {
   formErrors.value = {};
   let isValid = true;
@@ -1550,6 +1560,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  Object.values(releaseEscapes).forEach((release) => release());
   offToolsUpdated?.();
 });
 </script>
