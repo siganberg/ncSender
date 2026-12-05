@@ -274,20 +274,20 @@ public class PluginManager : IPluginManager
     {
         var repoPath = ExtractGitHubRepoPath(repository)
             ?? throw new InvalidOperationException($"Not a GitHub repository: {repository}");
-        var json = await NcSender.Server.Infrastructure.GitHubApi.GetJsonAsync(
-            $"https://api.github.com/repos/{repoPath}/releases/latest");
-        using var doc = JsonDocument.Parse(json);
-        string? zipUrl = null;
-        if (doc.RootElement.TryGetProperty("assets", out var assets))
-            foreach (var asset in assets.EnumerateArray())
-                if ((asset.GetProperty("name").GetString() ?? "").EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                {
-                    zipUrl = asset.GetProperty("browser_download_url").GetString();
-                    break;
-                }
-        if (string.IsNullOrEmpty(zipUrl))
-            throw new InvalidOperationException("The latest release has no plugin .zip");
-        await InstallFromUrlAsync(zipUrl);
+        var approvals = await PluginApprovals.GetAsync()
+            ?? throw new InvalidOperationException("The list of approved plugins can't be read. Check the internet connection and try again.");
+        var approved = PluginApprovals.Find(approvals, null, repoPath, beta: false)
+            ?? throw new InvalidOperationException("This plugin hasn't been approved yet.");
+        await InstallApprovedAsync(approved);
+    }
+
+    private async Task InstallApprovedAsync(PluginApproval approved)
+    {
+        using var http = new HttpClient();
+        var zip = await http.GetByteArrayAsync(approved.Url);
+        PluginApprovals.Verify(approved, zip);
+        using var stream = new MemoryStream(zip);
+        await InstallAsync(stream);
     }
 
     public async Task InstallFromUrlAsync(string url)
@@ -477,7 +477,22 @@ public class PluginManager : IPluginManager
         return File.Exists(filePath) ? filePath : null;
     }
 
-    // CheckUpdate: fetch latest GitHub release, compare versions
+    private async Task AddReleaseNotesAsync(PluginUpdateInfo info, PluginApproval approved)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(await NcSender.Server.Infrastructure.GitHubApi.GetJsonAsync(
+                $"https://api.github.com/repos/{approved.RepoPath}/releases/tags/{Uri.EscapeDataString(approved.Tag)}"));
+            if (doc.RootElement.TryGetProperty("body", out var body)) info.ReleaseNotes = body.GetString() ?? "";
+            if (doc.RootElement.TryGetProperty("published_at", out var at)) info.PublishedAt = at.GetString();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "No release notes for {Tag}", approved.Tag);
+        }
+    }
+
+    // CheckUpdate: the approved release of a listed plugin, or GitHub's latest for one the user installed themselves
     public async Task<PluginUpdateInfo> CheckUpdateAsync(string pluginId)
     {
         var manifest = LoadManifest(pluginId);
@@ -500,7 +515,26 @@ public class PluginManager : IPluginManager
             var channel = _settingsManager.GetSetting<string>("updateChannel", "stable") ?? "stable";
             var beta = channel.Equals("development", StringComparison.OrdinalIgnoreCase)
                 || channel.Equals("beta", StringComparison.OrdinalIgnoreCase);
-            using var doc = JsonDocument.Parse(await NcSender.Server.Infrastructure.GitHubApi.GetJsonAsync(beta
+
+            // A plugin from the registry is only ever offered its approved release.
+            var approvals = await PluginApprovals.GetAsync();
+            if (approvals is null) return result;
+            if (PluginApprovals.IsListed(approvals, manifest.Id, repoPath))
+            {
+                if (PluginApprovals.Find(approvals, manifest.Id, repoPath, beta) is not { } approved) return result;
+                result.LatestVersion = approved.Version;
+                result.UpdateAvailable = NcSender.Server.Updates.UpdateService.CompareVersions(approved.Version, manifest.Version) > 0;
+                result.ReleaseUrl = $"https://github.com/{approved.RepoPath}/releases/tag/{approved.Tag}";
+                if (result.UpdateAvailable)
+                {
+                    result.DownloadUrl = approved.Url;
+                    result.Approval = approved;
+                }
+                await AddReleaseNotesAsync(result, approved);
+                return result;
+            }
+
+                using var doc = JsonDocument.Parse(await NcSender.Server.Infrastructure.GitHubApi.GetJsonAsync(beta
                 ? $"https://api.github.com/repos/{repoPath}/releases?per_page=20"
                 : $"https://api.github.com/repos/{repoPath}/releases/latest"));
             var release = doc.RootElement;
@@ -566,7 +600,8 @@ public class PluginManager : IPluginManager
         var settingsPath = Path.Combine(PluginsDir, pluginId, "settings.json");
         string? savedSettings = File.Exists(settingsPath) ? await File.ReadAllTextAsync(settingsPath) : null;
 
-        await InstallFromUrlAsync(updateInfo.DownloadUrl);
+        if (updateInfo.Approval is PluginApproval approved) await InstallApprovedAsync(approved);
+        else await InstallFromUrlAsync(updateInfo.DownloadUrl);
 
         // Restore settings
         if (savedSettings is not null)

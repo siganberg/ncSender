@@ -177,4 +177,7 @@ public class PluginUpdateInfo
     public string ReleaseNotes { get; set; } = "";
     public string ReleaseUrl { get; set; } = "";
     public string? PublishedAt { get; set; }
+    /// <summary>The approved release this is (PluginApproval); null for a plugin outside the registry.</summary>
+    [JsonIgnore]
+    public object? Approval { get; set; }
 }
