@@ -66,7 +66,11 @@ public class GrblProbeRoutineTests
             foreach (var line in command.Split('\n'))
             {
                 var r = t.Translate(line);
-                for (var i = 0; r.Kind == TranslationKind.Sync && i < 3; i++) r = t.Translate(line);
+                for (var i = 0; r.Kind == TranslationKind.Sync && i < 6; i++)
+                {
+                    t.ObserveData(r.SyncCommand == "?" ? "<Idle|MPos:0,0,0|FS:0,0>" : "ok");
+                    r = t.Translate(line);
+                }
                 Assert.True(r.Kind == TranslationKind.Run, $"'{line}' → {r.Kind}: {r.Error}");
                 foreach (var w in r.Steps.Select(s => s.Write).OfType<string>())
                 {

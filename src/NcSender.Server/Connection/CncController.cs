@@ -2366,6 +2366,9 @@ public partial class CncController : ICncController
     // translated only after the previous one was answered, so expressions see
     // the probe result or offset that line produced. The command completes
     // once, after its last line, or fails at the first line that can't run.
+    // A wait is a status request or a 0.1 s dwell: about a minute of motion.
+    private const int MaxTranslatorWaits = 1200;
+
     private async Task RunTranslatedAsync(CommandEntry entry, string[] lines, TranslationResult? first,
         IGcodeTranslator translator, CancellationToken ct)
     {
@@ -2373,9 +2376,10 @@ public partial class CncController : ICncController
         for (var i = 0; i < lines.Length; i++)
         {
             var result = i == 0 && first is not null ? first : translator.Translate(lines[i]);
-            for (var syncs = 0; result.Kind == TranslationKind.Sync; syncs++)
+            for (int syncs = 0, waits = 0; result.Kind == TranslationKind.Sync;)
             {
-                if (syncs >= 4)
+                // Waiting for a move to finish is not a failed read, so it has its own, longer budget.
+                if (result.Waiting ? ++waits > MaxTranslatorWaits : syncs++ >= 4)
                 {
                     result = TranslationResult.Failed("the controller's state could not be read");
                     break;

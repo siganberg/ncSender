@@ -328,6 +328,10 @@ public sealed partial class GrblTranslator : IGcodeTranslator, INgcParameters
                 _drained = true;
                 return TranslationResult.Sync("G4 P0");
             }
+            // Some builds (Grbl 1.3a) answer G4 P0 before the motion ends: see
+            // the machine Idle in a report newer than that answer.
+            if (_statusStale) return TranslationResult.Wait("?");
+            if (!IsStill(_state().Status)) return TranslationResult.Wait("G4 P0.1");
             _drained = false;
             _offsetsStale = false;
             return TranslationResult.Sync("$#");
@@ -708,6 +712,10 @@ public sealed partial class GrblTranslator : IGcodeTranslator, INgcParameters
 
     private sealed class OffsetsNeeded : Exception;
     private sealed class StatusNeeded : Exception;
+
+    private static bool IsStill(string? status) =>
+        status is null || !(status.StartsWith("Run", StringComparison.Ordinal) || status.StartsWith("Jog", StringComparison.Ordinal)
+                             || status.StartsWith("Hold", StringComparison.Ordinal) || status.StartsWith("Home", StringComparison.Ordinal));
 
     private MachineState FreshStatus()
     {

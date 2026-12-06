@@ -141,9 +141,12 @@ public class CncControllerGrblTests : IDisposable
         Greet("Grbl 1.1h ['$' for help]");
         var seq = _controller.SendCommandAsync("G0 Z[#5223 + 1]", Plugin());
 
-        // Grbl only answers $# when Idle: the dwell lets motion finish first.
+        // Grbl only answers $# when Idle: the dwell lets motion finish first,
+        // then a status report newer than its answer confirms it.
         await WaitForWrite("G4 P0\n");
         _controller.HandleIncomingData("ok");
+        await WaitForWrite("?");
+        _controller.HandleIncomingData("<Idle|MPos:0.000,0.000,0.000|FS:0,0>");
         await WaitForWrite("$#\n");
         _controller.HandleIncomingData("[G54:0.000,0.000,-40.000]");
         _controller.HandleIncomingData("ok");
@@ -151,6 +154,35 @@ public class CncControllerGrblTests : IDisposable
         _controller.HandleIncomingData("ok");
         Assert.Equal("success", (await Done(seq)).Status);
     }
+
+    [Fact]
+    public async Task Grbl_WaitsForIdle_WhenTheDwellIsAnsweredWhileMoving()
+    {
+        // Grbl 1.3a answers G4 P0 before the move ends; $# then failed with error:8.
+        Greet("Grbl 1.3a ['$' for help]");
+        var seq = _controller.SendCommandAsync("G0 Z[#5223 + 1]", Plugin());
+        await WaitForWrite("G4 P0\n");
+        _controller.HandleIncomingData("ok");
+        for (var i = 0; i < 6; i++)   // more waits than the sync budget of 4
+        {
+            await WaitForWrite("?");
+            _controller.HandleIncomingData("<Run|MPos:0.000,0.000,-60.000|FS:360,0>");
+            await WaitForWrite("G4 P0.1\n");
+            Assert.DoesNotContain("$#\n", Writes());
+            ClearWrites();
+            _controller.HandleIncomingData("ok");
+        }
+        await WaitForWrite("?");
+        _controller.HandleIncomingData("<Idle|MPos:0.000,0.000,-55.000|FS:0,0>");
+        await WaitForWrite("$#\n");
+        _controller.HandleIncomingData("[G54:0.000,0.000,-40.000]");
+        _controller.HandleIncomingData("ok");
+        await WaitForWrite("G0 Z-39\n");
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(seq)).Status);
+    }
+
+    private void ClearWrites() { lock (_transport.WriteLog) _transport.WriteLog.Clear(); }
 
     [Fact]
     public async Task Grbl_RereadsOffsetsAfterG10OnlyOnceIdle()

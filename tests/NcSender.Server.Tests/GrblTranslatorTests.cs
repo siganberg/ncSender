@@ -25,7 +25,11 @@ public class GrblTranslatorTests
     private TranslationResult Run(string line)
     {
         var r = _t.Translate(line);
-        for (var i = 0; r.Kind == TranslationKind.Sync && i < 3; i++) r = _t.Translate(line);
+        for (var i = 0; r.Kind == TranslationKind.Sync && i < 6; i++)
+        {
+            _t.ObserveData(r.SyncCommand == "?" ? "<Idle|MPos:0,0,0|FS:0,0>" : "ok");
+            r = _t.Translate(line);
+        }
         return r;
     }
 
@@ -74,10 +78,33 @@ public class GrblTranslatorTests
         var first = _t.Translate("#<z> = #5063");
         Assert.Equal(TranslationKind.Sync, first.Kind);
         Assert.Equal("G4 P0", first.SyncCommand);
+        _t.ObserveData("ok");
+        Assert.Equal("?", _t.Translate("#<z> = #5063").SyncCommand);
+        _state.Status = "Idle";
+        _t.ObserveData("<Idle|MPos:0,0,0|FS:0,0>");
         Assert.Equal("$#", _t.Translate("#<z> = #5063").SyncCommand);
         Assert.Empty(Writes(_t.Translate("#<z> = #5063")));
         Assert.Equal("G0 Z5", Single("G0 Z[#<z>]"));
         Assert.Equal("G0 X1", Single("G0 X#5070"));
+    }
+
+    [Fact]
+    public void Offsets_WaitForIdle_WhenG4P0AnswersEarly()
+    {
+        // Grbl 1.3a answered G4 P0 while a move was still running; the $#
+        // after it got error:8 and stopped the tool change.
+        Assert.Equal("G4 P0", _t.Translate("#<z> = #5063").SyncCommand);
+        _t.ObserveData("ok");
+        Assert.Equal("?", _t.Translate("#<z> = #5063").SyncCommand);
+        _state.Status = "Run";
+        _t.ObserveData("<Run|MPos:0,0,-72|FS:360,0>");
+        Assert.Equal("G4 P0.1", _t.Translate("#<z> = #5063").SyncCommand);
+        _t.ObserveData("ok");
+        Assert.Equal("?", _t.Translate("#<z> = #5063").SyncCommand);
+        _state.Status = "Idle";
+        _t.ObserveData("<Idle|MPos:0,0,-67|FS:0,0>");
+        Assert.Equal("$#", _t.Translate("#<z> = #5063").SyncCommand);
+        Assert.Empty(Writes(_t.Translate("#<z> = #5063")));
     }
 
     [Fact]

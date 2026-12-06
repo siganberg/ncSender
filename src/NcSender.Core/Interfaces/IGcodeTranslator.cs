@@ -54,5 +54,8 @@ public sealed record TranslationResult(TranslationKind Kind, IReadOnlyList<Trans
     public static readonly TranslationResult Nothing = new(TranslationKind.Run, []);
     public static TranslationResult Run(params TranslationStep[] steps) => new(TranslationKind.Run, steps);
     public static TranslationResult Sync(string command) => new(TranslationKind.Sync, [], command);
+    /// <summary>A sync that waits for the machine (motion to finish); it doesn't count as a failed attempt to read its state.</summary>
+    public static TranslationResult Wait(string command) => new(TranslationKind.Sync, [], command) { Waiting = true };
+    public bool Waiting { get; init; }
     public static TranslationResult Failed(string error) => new(TranslationKind.Fail, [], Error: error);
 }
