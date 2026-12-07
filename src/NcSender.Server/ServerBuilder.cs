@@ -181,6 +181,9 @@ public static class ServerBuilder
         builder.Services.AddSingleton<NcSender.Server.Accessories.AccessoryService>();
         builder.Services.AddSingleton<NcSender.Server.Accessories.RapidChangePower>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<NcSender.Server.Accessories.RapidChangePower>());
+        builder.Services.AddSingleton<NcSender.Server.Accessories.ProbePower>();
+        builder.Services.AddSingleton<NcSender.Server.Accessories.IProbeWake>(sp => sp.GetRequiredService<NcSender.Server.Accessories.ProbePower>());
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<NcSender.Server.Accessories.ProbePower>());
         // NCPROBE: NcProbeRouter arbitrates between the wireless (ESP-NOW dongle)
         // source and a wired USB source; wired wins when present. It feeds
         // status only (battery, connection). The probe signal itself never goes

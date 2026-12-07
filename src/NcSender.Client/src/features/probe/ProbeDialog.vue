@@ -1424,6 +1424,29 @@ const resetTransientState = () => {
 };
 
 // Load settings when dialog opens
+// A wireless probe is awake while this dialog is open, so the probe test
+// works: woken on open and on a probe type change, renewed every minute,
+// rested on close.
+let holdTimer: ReturnType<typeof setInterval> | null = null;
+function holdProbe() {
+  fetch(`${api.baseUrl}/api/probe/hold`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ probeType: probeType.value }),
+  }).catch(() => {});
+}
+function releaseProbe() {
+  if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
+  fetch(`${api.baseUrl}/api/probe/release`, { method: 'POST' }).catch(() => {});
+}
+watch(() => [props.show, settingsLoaded.value, probeType.value], ([shown, loaded]) => {
+  if (!shown) { if (holdTimer) releaseProbe(); return; }
+  if (!loaded) return;
+  holdProbe();
+  if (!holdTimer) holdTimer = setInterval(holdProbe, 60_000);
+});
+onBeforeUnmount(() => { if (holdTimer) releaseProbe(); });
+
 watch(() => props.show, async (isShown) => {
   if (isShown) {
     isInitialLoad = true;

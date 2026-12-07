@@ -24,6 +24,16 @@ public static class ProbeEndpoints
             }
         });
 
+        // The Probe dialog: its wireless probe is awake while the dialog is
+        // open (the probe test needs it), and rests when it closes.
+        app.MapPost("/api/probe/hold", async (ProbeHoldRequest request, NcSender.Server.Accessories.ProbePower power) =>
+            Results.Ok(new ProbeHoldResponse(await power.HoldForDialogAsync(request.ProbeType))));
+        app.MapPost("/api/probe/release", (NcSender.Server.Accessories.ProbePower power) =>
+        {
+            power.ReleaseDialog();
+            return Results.Ok();
+        });
+
         app.MapPost("/api/probe/stop", (IProbeService svc) =>
         {
             svc.Stop();

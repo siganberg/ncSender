@@ -237,6 +237,36 @@
             <p v-if="probeError" class="msg msg--error">{{ probeError }}</p>
           </section>
 
+          <!-- Wireless probes: power settings, kept on the probe. Left out
+               when it does not answer (hibernating, or older firmware). -->
+          <section class="acc-card" v-if="isWirelessProbe(selected.id) && selected.connected && probePower">
+            <div class="acc-card-header">
+              <h3 class="acc-card-title">{{ 'Power' }}</h3>
+            </div>
+            <div class="acc-toggle-row">
+              <span class="acc-toggle-label">{{ 'Low power' }}</span>
+              <ToggleSwitch :model-value="probePower.lowPower" :disabled="powerSaving"
+                            @update:model-value="(v: boolean) => saveProbePower(selected!, { lowPower: v })" />
+            </div>
+            <p class="acc-note">
+              {{ probePower.lowPower ? `Rests in low power for ${probePower.lowPowerMinutes} minutes after the idle time, then hibernates. Starting a probing routine wakes it.` : 'Off: goes straight to hibernate after the idle time. Move it to wake it.' }}
+            </p>
+            <div class="acc-toggle-row acc-toggle-row--gap">
+              <span class="acc-toggle-label">{{ 'Idle time' }}</span>
+              <div class="acc-step">
+                <button type="button" class="acc-step__btn" :disabled="powerSaving || probePower.idleMinutes <= 1"
+                        :aria-label="'Decrease'"
+                        @click="saveProbePower(selected!, { idleMinutes: probePower.idleMinutes - 1 })">−</button>
+                <span class="acc-step__value">{{ `${probePower.idleMinutes} min` }}</span>
+                <button type="button" class="acc-step__btn" :disabled="powerSaving || probePower.idleMinutes >= 5"
+                        :aria-label="'Increase'"
+                        @click="saveProbePower(selected!, { idleMinutes: probePower.idleMinutes + 1 })">+</button>
+              </div>
+            </div>
+            <p class="acc-note">{{ 'How long it stays awake with nothing happening, before resting.' }}</p>
+            <p v-if="powerError" class="msg msg--error">{{ powerError }}</p>
+          </section>
+
           <!-- Wireless Receiver: its two wired inputs, ORed onto its output.
                Wireless I/O: its inputs, inverted here in ncSender (the board
                reports raw states and has no polarity setting). -->
@@ -676,6 +706,45 @@ function batteryText(a: Accessory) {
 const probeSaving = ref(false);
 const probeError = ref('');
 watch(selectedId, () => { probeError.value = ''; });
+
+// Wireless probes: power settings, read from the probe when its page opens.
+// Null (card hidden) until it answers; older firmware never does.
+interface ProbePowerSettings { lowPower: boolean; lowPowerMinutes: number; idleMinutes: number }
+const probePower = ref<ProbePowerSettings | null>(null);
+const powerSaving = ref(false);
+const powerError = ref('');
+const isWirelessProbe = (id: string) => id === 'nc3dair' || id === 'nczeroair';
+async function loadProbePower() {
+  const a = selected.value;
+  probePower.value = null;
+  powerError.value = '';
+  if (!a || !isWirelessProbe(a.id) || !a.connected) return;
+  try {
+    const res = await fetch(`${baseUrl}/api/accessories/${a.id}/power`);
+    if (res.status === 200 && selectedId.value === a.id) probePower.value = await res.json();
+  } catch { /* left out */ }
+}
+watch(() => [selectedId.value, selected.value?.connected], loadProbePower);
+async function saveProbePower(a: Accessory, change: { lowPower?: boolean; idleMinutes?: number }) {
+  powerSaving.value = true;
+  powerError.value = '';
+  try {
+    const res = await fetch(`${baseUrl}/api/accessories/${a.id}/power`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(change),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error(body?.error || body?.message || `HTTP ${res.status}`);
+    }
+    if (res.status === 200) probePower.value = await res.json();
+  } catch (e: any) {
+    powerError.value = e?.message ?? String(e);
+  } finally {
+    powerSaving.value = false;
+  }
+}
 async function setProbeIgnored(a: Accessory, ignored: boolean) {
   probeSaving.value = true;
   probeError.value = '';
@@ -1533,6 +1602,11 @@ onUnmounted(() => {
 
 .acc-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .acc-toggle-label { font-size: 0.9rem; color: var(--color-text-primary); }
+.acc-toggle-row--gap { margin-top: 14px; }
+.acc-step { display: inline-flex; align-items: center; gap: 6px; }
+.acc-step__btn { width: 40px; height: 40px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-muted, transparent); color: var(--color-text-primary); font-size: 1.2rem; cursor: pointer; }
+.acc-step__btn:disabled { opacity: 0.4; cursor: default; }
+.acc-step__value { min-width: 4.5rem; text-align: center; font-size: 0.9rem; color: var(--color-text-primary); }
 .acc-toggle-inline { display: inline-flex; align-items: center; gap: 10px; }
 .acc-toggle-sub { font-size: 0.85rem; color: var(--color-text-secondary); }
 .acc-inputs { width: 100%; border-collapse: collapse; table-layout: fixed; }

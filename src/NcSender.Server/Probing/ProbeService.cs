@@ -11,13 +11,16 @@ public class ProbeService : IProbeService
     private readonly IServerContext _context;
     private readonly IBroadcaster _broadcaster;
     private readonly ILogger<ProbeService> _logger;
+    private readonly NcSender.Server.Accessories.IProbeWake? _wake;
 
     public ProbeService(
         ICncController controller,
         IServerContext context,
         IBroadcaster broadcaster,
-        ILogger<ProbeService> logger)
+        ILogger<ProbeService> logger,
+        NcSender.Server.Accessories.IProbeWake? wake = null)
     {
+        _wake = wake;
         _controller = controller;
         _context = context;
         _broadcaster = broadcaster;
@@ -37,6 +40,14 @@ public class ProbeService : IProbeService
                 throw new InvalidOperationException(string.Join("; ", errors));
             commands = generated;
         }
+
+        // A wireless probe resting in low power does not trigger: wake it and
+        // wait until it says it is awake before anything moves.
+        if (_wake is not null
+            && await _wake.WakeForProbingAsync(options is not null && options.TryGetValue("probeType", out var pt)
+                   && pt.ValueKind == JsonValueKind.String ? pt.GetString() : null) is { } asleep)
+            throw new InvalidOperationException(
+                $"The {asleep} did not wake up. Pick it up or move it to wake it, check it is charged and in range, then try again.");
 
         var measurement = CenterMeasurement.For(commands,
             options is null ? 2 : ProbeCommandGenerator.GetDouble(options, "toolDiameter", 2));

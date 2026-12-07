@@ -109,6 +109,18 @@ public record AccessoryActivateRequest(string? InstallationId);
 
 /// <summary>Use (false) or ignore (true) a wireless probe on the receiver's wired output.</summary>
 public record AccessoryProbeIgnoreRequest(bool Ignored);
+
+/// <summary>A wireless probe's power settings, kept on the probe: low power before hibernate (minutes, 0 = off) and the idle time while active.</summary>
+public record ProbePowerSettings(bool LowPower, int LowPowerMinutes, int IdleMinutes);
+
+/// <summary>The Probe dialog is open on this probe type.</summary>
+public record ProbeHoldRequest(string? ProbeType);
+
+/// <summary>False when the wireless probe did not answer the wake.</summary>
+public record ProbeHoldResponse(bool Awake);
+
+/// <summary>Change one or both; a null field is left as it is.</summary>
+public record ProbePowerRequest(bool? LowPower, int? IdleMinutes);
 public record AccessoryInputInvertRequest(int Input, bool Inverted);
 public record AccessoryInputPullUpRequest(int Input, bool PullUp);
 public record AccessoryInputsState(List<bool> Inverted, List<bool> Triggered, List<bool>? PullUp = null);

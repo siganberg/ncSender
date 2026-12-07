@@ -145,6 +145,34 @@ public static class AccessoryEndpoints
             return Results.Ok();
         });
 
+        // A wireless probe's power settings, kept on the probe. 204 when it
+        // does not answer (hibernating, or firmware without them): the page
+        // then leaves them out.
+        app.MapGet("/api/accessories/{id}/power", async (string id, ProbePower power) =>
+        {
+            var name = id.ToLowerInvariant();
+            if (name is not (ProbePower.ThreeD or ProbePower.Zero))
+                return Results.NotFound(new ApiError($"'{id}' has no power settings"));
+            var settings = await power.ReadSettingsAsync(name);
+            return settings is null ? Results.NoContent() : Results.Ok(settings);
+        });
+
+        app.MapPost("/api/accessories/{id}/power", async (string id, ProbePowerRequest req, ProbePower power) =>
+        {
+            var name = id.ToLowerInvariant();
+            if (name is not (ProbePower.ThreeD or ProbePower.Zero))
+                return Results.NotFound(new ApiError($"'{id}' has no power settings"));
+            try
+            {
+                var settings = await power.SaveSettingsAsync(name, req.LowPower, req.IdleMinutes);
+                return settings is null ? Results.NoContent() : Results.Ok(settings);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new ApiError(ex.Message));
+            }
+        });
+
         app.MapGet("/api/accessories/{id}/inputs", async (string id, AccessoryService svc) =>
         {
             if (AccessoryService.HostInvertedInputs(id))

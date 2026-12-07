@@ -200,6 +200,15 @@ public sealed class DongleOtaService : IDisposable
     /// </summary>
     private async Task WakeForRadioAsync(string deviceName)
     {
+        // The wireless probes rest the same way. A probe on older firmware
+        // does not know "wake": no answer is left to the transfer itself.
+        if (deviceName.ToLowerInvariant() is NcSender.Server.Accessories.ProbePower.ThreeD or NcSender.Server.Accessories.ProbePower.Zero)
+        {
+            var awake = await _dongle.QueryAsync(deviceName, "wake", NcSender.Server.Accessories.ProbePower.SaysAwake,
+                NcSender.Server.Accessories.ProbePower.WakeTimeoutMs).ConfigureAwait(false);
+            _logger.LogInformation("[OTA {Name}] {State}", deviceName, awake is null ? "no answer to wake, trying the transfer" : "awake, starting the transfer");
+            return;
+        }
         if (!string.Equals(deviceName, NcSender.Server.Accessories.NcRapidChange.Id, StringComparison.OrdinalIgnoreCase)) return;
         var reply = await _dongle.QueryAsync(deviceName, "wake", NcSender.Server.Accessories.NcRapidChange.IsAwakeFrame,
             NcSender.Server.Accessories.RapidChangePower.WakeTimeoutMs).ConfigureAwait(false);
