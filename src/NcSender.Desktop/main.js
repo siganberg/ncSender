@@ -307,8 +307,11 @@ ipcMain.handle('app:quit', () => {
   app.quit();
 });
 
+// ncSenderOS on x86 launches without --kiosk or NCSENDER_KIOSK, so ask the
+// same question the zoom does: otherwise the renderer falls back to the
+// stock OS file dialogs there instead of ncSender's own file browser.
 ipcMain.handle('app:isKiosk', () => {
-  return isKiosk;
+  return isOsKiosk();
 });
 
 // ── Keyboard shortcuts ──────────────────────────────────────────────────────
