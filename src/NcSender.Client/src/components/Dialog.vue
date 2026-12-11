@@ -35,6 +35,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from 'vue';
+import { pushEscapeHandler } from '@/lib/escape-stack';
 
 const props = defineProps<{
   showHeader?: boolean;
@@ -72,40 +73,14 @@ const handleBackdropClick = () => {
   }
 };
 
-// Nested-dialog ESC handling: every Dialog used to attach its own window
-// keydown listener, so one ESC press collapsed the whole stack — parent
-// and child both emitted close simultaneously. Now we keep a shared LIFO
-// registry of "who wants ESC" and only invoke the TOP entry. Each Dialog
-// registers on mount, unregisters on unmount, so the child that opened
-// last handles ESC first and only that one closes.
-const escapeHandlers: Array<() => void> = ((window as any).__ncDialogEscStack ||= []);
-let sharedListenerBound = ((window as any).__ncDialogEscBound as boolean) || false;
-if (!sharedListenerBound) {
-  window.addEventListener('keydown', (e: KeyboardEvent) => {
-    if (e.key !== 'Escape') return;
-    // ESC in a search box with text clears it first; the next ESC closes.
-    const target = e.target;
-    if (target instanceof HTMLInputElement && target.type === 'search' && target.value) {
-      e.preventDefault();
-      target.value = '';
-      target.dispatchEvent(new Event('input', { bubbles: true }));
-      return;
-    }
-    const top = escapeHandlers[escapeHandlers.length - 1];
-    if (top) top();
-  });
-  (window as any).__ncDialogEscBound = true;
-  sharedListenerBound = true;
-}
-const myHandler = () => emit('close');
+let releaseEscape: (() => void) | null = null;
 
 onMounted(() => {
-  escapeHandlers.push(myHandler);
+  releaseEscape = pushEscapeHandler(() => emit('close'));
 });
 
 onUnmounted(() => {
-  const i = escapeHandlers.lastIndexOf(myHandler);
-  if (i !== -1) escapeHandlers.splice(i, 1);
+  releaseEscape?.();
 });
 </script>
 
