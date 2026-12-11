@@ -28,7 +28,7 @@
       class="tree-item"
       :class="itemClasses"
       :style="{ paddingLeft: `${depth * 20 + 12}px` }"
-      :draggable="!isRenaming"
+      :draggable="!isRenaming && !picking"
       @dragstart="onDragStart"
       @dragover.prevent="onDragOver"
       @dragleave="onDragLeave"
@@ -99,8 +99,23 @@
         </template>
       </span>
 
+      <!-- Picker: one button the plugin names ("Add", "Open layout") -->
+      <div class="tree-item__actions tree-item__actions--pick" v-if="picking">
+        <button
+          v-if="node.type === 'file' && pickLabel"
+          class="tree-item__pick-btn"
+          :class="{ 'tree-item__pick-btn--done': isPicked }"
+          @click.stop="$emit('pick', node)"
+        >
+          <svg v-if="isPicked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          {{ pickLabel }}
+        </button>
+      </div>
+
       <!-- Actions -->
-      <div class="tree-item__actions" v-if="!isRenaming">
+      <div class="tree-item__actions" v-if="!isRenaming && !picking">
         <button
           v-if="node.type === 'file' && !loadingDisabled"
           class="tree-item__load-btn"
@@ -178,7 +193,14 @@
         :drag-over-id="dragOverId"
         :drag-position="dragPosition"
         :loading-disabled="loadingDisabled"
+        :picking="picking"
+        :pick-label="pickLabel"
+        :selected-path="selectedPath"
+        :picked-paths="pickedPaths"
         @toggle="$emit('toggle', $event)"
+        @select="$emit('select', $event)"
+        @pick="$emit('pick', $event)"
+        @pick-close="$emit('pick-close', $event)"
         @load="$emit('load', $event)"
         @delete="$emit('delete', $event)"
         @rename-start="$emit('rename-start', $event)"
@@ -230,6 +252,11 @@ const props = defineProps<{
   dragOverId: string | null;
   dragPosition: 'before' | 'inside' | 'after' | null;
   loadingDisabled?: boolean;
+  /** Opened by a plugin to choose a file: no load, rename, delete or drag. */
+  picking?: boolean;
+  pickLabel?: string;
+  selectedPath?: string | null;
+  pickedPaths?: Set<string>;
 }>();
 
 const emit = defineEmits<{
@@ -242,6 +269,9 @@ const emit = defineEmits<{
   (e: 'drag-over', payload: { node: TreeNode; position: 'before' | 'inside' | 'after'; clientY: number }): void;
   (e: 'drag-leave'): void;
   (e: 'drop', payload: { source: TreeNode; target: TreeNode; position: 'before' | 'inside' | 'after' }): void;
+  (e: 'select', node: TreeNode): void;
+  (e: 'pick', node: FileNode): void;
+  (e: 'pick-close', node: FileNode): void;
 }>();
 
 const renameInput = ref<HTMLInputElement | null>(null);
@@ -253,6 +283,7 @@ let renameHandled = false;
 const isExpanded = computed(() => props.expandedFolders.has(props.node.id));
 const isLoading = computed(() => props.loadingFile === props.node.path);
 const isRenaming = computed(() => props.renamingId === props.node.id);
+const isPicked = computed(() => !!props.pickedPaths?.has(props.node.path));
 const isDropTarget = computed(() => props.dragOverId === props.node.id && props.dragPosition === 'inside');
 
 const itemClasses = computed(() => ({
@@ -262,6 +293,7 @@ const itemClasses = computed(() => ({
   'tree-item--loading': isLoading.value,
   'tree-item--renaming': isRenaming.value,
   'tree-item--drop-target': isDropTarget.value,
+  'tree-item--selected': !!props.picking && props.selectedPath === props.node.path,
 }));
 
 const formatFileSize = (bytes: number): string => {
@@ -294,10 +326,16 @@ const handleClick = () => {
   if (props.node.type === 'folder') {
     emit('toggle', props.node.id);
   }
+  if (props.picking) emit('select', props.node);
 };
 
 const handleDoubleClick = () => {
   if (isRenaming.value) return;
+  if (props.picking) {
+    // Double-click / double-tap: take this file and close the picker
+    if (props.node.type === 'file') emit('pick-close', props.node as FileNode);
+    return;
+  }
   if (props.node.type === 'file' && !props.loadingDisabled) {
     emit('load', props.node as FileNode);
   }
@@ -713,5 +751,44 @@ watch(isRenaming, (renaming) => {
   background: var(--color-accent);
   border-radius: 1px;
   margin: 2px 0;
+}
+
+.tree-item--selected {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.tree-item__actions--pick {
+  opacity: 1;
+  width: 124px;
+  justify-content: flex-end;
+}
+
+.tree-item__pick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 72px;
+  height: 40px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: var(--gradient-accent);
+  color: white;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tree-item__pick-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tree-item__pick-btn--done {
+  background: var(--color-surface-muted);
+  color: var(--color-accent);
 }
 </style>

@@ -973,6 +973,7 @@
 
     <!-- Plugin Dialog -->
     <PluginDialog />
+    <PluginFilePicker />
 
   <!-- Gate Dialog Host (server-owned safety prompts) -->
   <SetupWizard v-if="showSetupWizard && hasFullControl" @close="onSetupWizardClosed" />
@@ -1132,6 +1133,7 @@ import UtilityBar from './components/UtilityBar.vue';
 import Dialog from './components/Dialog.vue';
 import ConfirmPanel from './components/ConfirmPanel.vue';
 import PluginDialog from './components/PluginDialog.vue';
+import PluginFilePicker from './components/PluginFilePicker.vue';
 import GateHost from './components/GateHost.vue';
 import ModalDialog from './components/ModalDialog.vue';
 import ToggleSwitch from './components/ToggleSwitch.vue';

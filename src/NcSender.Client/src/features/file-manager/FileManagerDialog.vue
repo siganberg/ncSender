@@ -16,7 +16,7 @@
 -->
 
 <template>
-  <Dialog v-if="show" @close="emit('close')" size="medium">
+  <Dialog v-if="show" @close="emit('close')" size="medium" :z-index="picker ? PICKER_Z : undefined">
     <div class="file-manager">
       <div class="file-manager__header">
         <div class="file-manager__title-row">
@@ -24,13 +24,13 @@
             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
           </svg>
           <h2 class="file-manager__title">
-            File Manager
+            {{ picker ? (picker.title || (picker.mode === 'save' ? 'Save file' : 'Choose a file')) : 'File Manager' }}
             <span v-if="activeTab === 'uploaded'" class="file-manager__title-count">
               ({{ fileCount }} {{ fileCount === 1 ? 'file' : 'files' }})
             </span>
           </h2>
         </div>
-        <div v-if="showControllerTab" class="file-manager__tabs">
+        <div v-if="showControllerTab && !picker" class="file-manager__tabs">
           <button
             class="file-manager__tab-button"
             :class="{ 'file-manager__tab-button--active': activeTab === 'uploaded' }"
@@ -70,7 +70,7 @@
             style="display: none"
             @change="handleFileUpload"
           />
-          <div class="file-manager__search-wrapper">
+          <div v-if="picker?.mode !== 'save'" class="file-manager__search-wrapper">
             <svg class="file-manager__search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="8"/>
               <path d="m21 21-4.35-4.35"/>
@@ -100,9 +100,18 @@
           <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
         </svg>
         <span>Showing {{ filteredFileCount }} of {{ fileCount }} files</span>
+        <button v-if="picker?.multiple" @click="pickAll" class="file-manager__filter-clear file-manager__filter-pick-all">
+          {{ pickAction }} all {{ filteredFileCount }}
+        </button>
         <button @click="searchQuery = ''" class="file-manager__filter-clear">
           Clear filter
         </button>
+      </div>
+
+      <div v-if="picker?.mode === 'save'" class="file-manager__save-in">
+        Save in
+        <b>Files</b>
+        <template v-for="part in saveFolderParts" :key="part"> › <b>{{ part }}</b></template>
       </div>
 
       <div
@@ -183,7 +192,14 @@
               :drag-over-id="dragOverId"
               :drag-position="dragPosition"
               :loading-disabled="loadingDisabled"
+              :picking="!!picker"
+              :pick-label="picker?.multiple ? pickAction : ''"
+              :selected-path="selectedPath"
+              :picked-paths="pickedPaths"
               @toggle="toggleFolder"
+              @select="selectNode"
+              @pick="pickFile"
+              @pick-close="pickAndClose"
               @load="loadFile"
               @delete="confirmDeleteItem"
               @rename-start="startRename"
@@ -199,11 +215,49 @@
 
       <ControllerFilesTab v-if="activeTab === 'controller'" />
 
-      <div v-if="activeTab === 'uploaded' && storagePath" class="file-manager__storage-info" :title="storagePath">
+      <div v-if="activeTab === 'uploaded' && storagePath && !picker" class="file-manager__storage-info" :title="storagePath">
         Storage: <em>{{ storagePath }}</em>
       </div>
 
-      <div class="file-manager__footer">
+      <template v-if="picker?.mode === 'save'">
+        <div class="file-manager__save-name">
+          <label for="file-picker-name">File name</label>
+          <input
+            id="file-picker-name"
+            ref="saveNameInput"
+            v-model="saveName"
+            type="text"
+            class="file-manager__search"
+            @input="replaceTarget = null"
+            @keydown.enter="submitSave"
+          >
+        </div>
+        <div v-if="replaceTarget" class="file-manager__replace">
+          <p><b>{{ replaceTarget.name }} already exists.</b> Replace it?</p>
+          <button class="file-manager__footer-btn" @click="keepBoth">Keep both</button>
+          <button class="file-manager__footer-btn file-manager__footer-btn--primary" @click="finishSave(replaceTarget)">Replace</button>
+        </div>
+      </template>
+
+      <div v-if="picker" class="file-manager__footer file-manager__footer--picker">
+        <span class="file-manager__footer-info">
+          <template v-if="picker.multiple">{{ pickedCount ? `${pickedCount} added. Add a file again for another copy.` : `Tap ${pickAction} on each file you want.` }}</template>
+          <template v-else-if="picker.mode === 'save'">Tap a folder to save in it, or a file to take its name.</template>
+          <template v-else>Tap a file, then {{ pickAction }}. Double-tap opens it at once.</template>
+        </span>
+        <template v-if="picker.multiple">
+          <button class="file-manager__footer-btn file-manager__footer-btn--primary" @click="emit('close')">Done</button>
+        </template>
+        <template v-else-if="picker.mode === 'save'">
+          <button class="file-manager__footer-btn" @click="emit('close')">Cancel</button>
+          <button class="file-manager__footer-btn file-manager__footer-btn--primary" :disabled="!saveName.trim()" @click="submitSave">Save</button>
+        </template>
+        <template v-else>
+          <button class="file-manager__footer-btn" @click="emit('close')">Cancel</button>
+          <button class="file-manager__footer-btn file-manager__footer-btn--primary" :disabled="!selectedFile" @click="selectedFile && pickFile(selectedFile)">{{ pickAction }}</button>
+        </template>
+      </div>
+      <div v-else class="file-manager__footer">
         <button @click="emit('close')" class="file-manager__close-btn">Close</button>
       </div>
     </div>
@@ -223,7 +277,7 @@
   </Dialog>
 
   <!-- New Folder Dialog -->
-  <Dialog v-if="showNewFolderDialog" @close="cancelNewFolder" :show-header="false" size="small" :z-index="10000">
+  <Dialog v-if="showNewFolderDialog" @close="cancelNewFolder" :show-header="false" size="small" :z-index="picker ? PICKER_Z + 10 : 10000">
     <div class="new-folder-dialog">
       <h3 class="new-folder-dialog__title">New Folder</h3>
       <input
@@ -286,16 +340,41 @@ interface FolderNode {
 
 type TreeNode = FileNode | FolderNode;
 
+/** What a plugin asked for when it opened the File Manager as a picker. */
+export interface FilePickerRequest {
+  mode: 'open' | 'save';
+  title?: string;
+  /** Label of the row button (multiple) or the Open button. */
+  action?: string;
+  /** Stay open and report every file picked. */
+  multiple?: boolean;
+  /** Only files with these endings, e.g. ['.nc', '.gcode']. */
+  extensions?: string[];
+  /** Folder to start in, relative to the File Manager root. */
+  folder?: string;
+  /** Save: the name to suggest. */
+  name?: string;
+}
+
+export interface PickedFile { path: string; name: string }
+
 interface Props {
   show: boolean;
   loadingDisabled?: boolean;
+  /** Set when a plugin opened this as a file picker. */
+  picker?: FilePickerRequest | null;
 }
 
 const props = defineProps<Props>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
+  /** One file, or every file "Add all" took, in one go. */
+  (e: 'pick', file: PickedFile | PickedFile[]): void;
 }>();
+
+// Over a plugin dialog (9999), under the kiosk's upload browser (10050).
+const PICKER_Z = 10020;
 
 const activeTab = ref<'uploaded' | 'controller'>('uploaded');
 const showControllerTab = computed(() => store.status.hasSD || store.status.hasFTP);
@@ -399,6 +478,156 @@ const dragOverId = ref<string | null>(null);
 const dragPosition = ref<'before' | 'inside' | 'after' | null>(null);
 const isRootDropTarget = ref(false);
 
+// ---- Picker (a plugin choosing a file) ----
+const picker = computed(() => props.picker ?? null);
+const pickAction = computed(() => picker.value?.action || (picker.value?.multiple ? 'Add' : 'Open'));
+const selectedPath = ref<string | null>(null);
+const selectedFile = ref<FileNode | null>(null);
+const pickedPaths = ref(new Set<string>());
+const pickedCount = ref(0);
+const saveFolder = ref('');
+const saveName = ref('');
+const saveNameInput = ref<HTMLInputElement | null>(null);
+const replaceTarget = ref<PickedFile | null>(null);
+
+const extOf = (name: string) => {
+  const i = name.lastIndexOf('.');
+  return i > 0 ? name.slice(i).toLowerCase() : '';
+};
+const wantedExts = computed(() => (picker.value?.extensions ?? [])
+  .map(e => (e.startsWith('.') ? e : '.' + e).toLowerCase()));
+
+// Files the picker can offer: only the asked-for endings, and folders that hold some.
+const sourceTree = computed<TreeNode[]>(() => {
+  const exts = wantedExts.value;
+  if (!picker.value || !exts.length) return tree.value;
+  const keep = (nodes: TreeNode[]): TreeNode[] => nodes.flatMap((n): TreeNode[] => {
+    if (n.type === 'file') return exts.includes(extOf(n.name)) ? [n] : [];
+    return [{ ...n, children: keep(n.children) }];
+  });
+  return keep(tree.value);
+});
+
+const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+const joinPath = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
+const saveFolderParts = computed(() => saveFolder.value.split('/').filter(Boolean));
+
+const flatFiles = (nodes: TreeNode[]): FileNode[] =>
+  nodes.flatMap(n => (n.type === 'file' ? [n] : flatFiles(n.children)));
+
+const selectNode = (node: TreeNode) => {
+  selectedPath.value = node.path;
+  if (node.type === 'file') {
+    selectedFile.value = node;
+    if (picker.value?.mode === 'save') {
+      saveFolder.value = parentOf(node.path);
+      saveName.value = node.name;
+      replaceTarget.value = null;
+    }
+  } else {
+    selectedFile.value = null;
+    if (picker.value?.mode === 'save') {
+      saveFolder.value = node.path;
+      replaceTarget.value = null;
+    }
+  }
+};
+
+const pickFile = (node: FileNode) => {
+  if (!picker.value) return;
+  if (picker.value.mode === 'save') {
+    selectNode(node);
+    submitSave();
+    return;
+  }
+  emit('pick', { path: node.path, name: node.name });
+  if (picker.value.multiple) {
+    pickedPaths.value = new Set(pickedPaths.value).add(node.path);
+    pickedCount.value++;
+  }
+};
+
+// Double-click / double-tap a file: pick it, and close the picker in every mode.
+const pickAndClose = (node: FileNode) => {
+  const several = !!picker.value?.multiple;
+  pickFile(node);
+  if (several) emit('close');
+};
+
+const pickAll = () => {
+  const files = flatFiles(filteredTree.value);
+  if (!files.length) return;
+  emit('pick', files.map(f => ({ path: f.path, name: f.name })));
+  const next = new Set(pickedPaths.value);
+  files.forEach(f => next.add(f.path));
+  pickedPaths.value = next;
+  pickedCount.value += files.length;
+};
+
+// The name as typed, with the first asked-for ending added when it has none.
+const saveFileName = () => {
+  const name = saveName.value.trim().replace(/[\\/]/g, '-');
+  if (!name) return '';
+  const exts = wantedExts.value;
+  if (exts.length) return exts.includes(extOf(name)) ? name : name + exts[0];
+  return extOf(name) ? name : name + '.nc';
+};
+
+const existingFiles = computed(() => new Set(flatFiles(tree.value).map(f => f.path.toLowerCase())));
+
+const submitSave = () => {
+  const name = saveFileName();
+  if (!name) return;
+  const target = { path: joinPath(saveFolder.value, name), name };
+  if (existingFiles.value.has(target.path.toLowerCase())) {
+    replaceTarget.value = target;
+    return;
+  }
+  finishSave(target);
+};
+
+const keepBoth = () => {
+  const name = saveFileName();
+  const ext = extOf(name);
+  const stem = ext ? name.slice(0, -ext.length) : name;
+  for (let i = 2; ; i++) {
+    const candidate = `${stem} (${i})${ext}`;
+    const path = joinPath(saveFolder.value, candidate);
+    if (!existingFiles.value.has(path.toLowerCase())) { finishSave({ path, name: candidate }); return; }
+  }
+};
+
+const finishSave = (target: PickedFile) => {
+  replaceTarget.value = null;
+  emit('pick', target);
+};
+
+// Open the start folder and the folders above it.
+const openStartFolder = () => {
+  const folder = (picker.value?.folder || '').replace(/^\/+|\/+$/g, '');
+  if (!folder) return;
+  const walk = (nodes: TreeNode[]) => {
+    for (const n of nodes) {
+      if (n.type !== 'folder') continue;
+      if (folder === n.path || folder.startsWith(n.path + '/')) {
+        manuallyExpandedFolders.value.add(n.id);
+        walk(n.children);
+      }
+    }
+  };
+  walk(tree.value);
+};
+
+const resetPicker = () => {
+  selectedPath.value = null;
+  selectedFile.value = null;
+  pickedPaths.value = new Set();
+  pickedCount.value = 0;
+  replaceTarget.value = null;
+  saveFolder.value = (picker.value?.folder || '').replace(/^\/+|\/+$/g, '');
+  saveName.value = picker.value?.name || '';
+};
+
 const fileCount = computed(() => {
   const countFiles = (nodes: TreeNode[]): number => {
     return nodes.reduce((count, node) => {
@@ -406,7 +635,7 @@ const fileCount = computed(() => {
       return count + countFiles(node.children);
     }, 0);
   };
-  return countFiles(tree.value);
+  return countFiles(sourceTree.value);
 });
 
 const filteredFileCount = computed(() => {
@@ -457,7 +686,7 @@ const filteredTree = computed(() => {
 
   if (!searchQuery.value) {
     searchExpandedFolders.value.clear();
-    result = tree.value;
+    result = sourceTree.value;
   } else {
     const query = searchQuery.value.toLowerCase().trim();
     const autoExpand = new Set<string>();
@@ -488,7 +717,7 @@ const filteredTree = computed(() => {
       return filtered;
     };
 
-    result = filterNodes(tree.value);
+    result = filterNodes(sourceTree.value);
     searchExpandedFolders.value = autoExpand;
   }
 
@@ -554,7 +783,7 @@ const executeDelete = async () => {
 
 const createNewFolder = () => {
   newFolderName.value = '';
-  newFolderParentPath.value = '';
+  newFolderParentPath.value = picker.value?.mode === 'save' ? saveFolder.value : '';
   showNewFolderDialog.value = true;
   nextTick(() => {
     newFolderInput.value?.focus();
@@ -576,6 +805,7 @@ const submitNewFolder = async () => {
       : name;
     await api.createFolder(folderPath);
     await fetchTree();
+    if (picker.value?.mode === 'save') saveFolder.value = folderPath;
     showNewFolderDialog.value = false;
     newFolderName.value = '';
   } catch (error) {
@@ -714,6 +944,7 @@ watch(() => props.show, async (isOpen) => {
   if (isOpen) {
     activeTab.value = 'uploaded';
     searchQuery.value = '';
+    resetPicker();
     // Load sorting preferences from settings
     const fileManagerSettings = settingsStore.data?.fileManager;
     if (fileManagerSettings?.sortBy) {
@@ -723,6 +954,10 @@ watch(() => props.show, async (isOpen) => {
       sortOrder.value = fileManagerSettings.sortOrder;
     }
     await fetchTree();
+    if (picker.value) {
+      openStartFolder();
+      if (picker.value.mode === 'save') nextTick(() => saveNameInput.value?.focus());
+    }
   }
 });
 </script>
@@ -1201,5 +1436,102 @@ watch(() => props.show, async (isOpen) => {
 .new-folder-dialog__submit:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* ---- Picker (opened by a plugin) ---- */
+.file-manager__save-in {
+  padding: 10px var(--gap-md);
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.file-manager__save-in b {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.file-manager__save-name {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px var(--gap-md) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.file-manager__save-name label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.file-manager__save-name .file-manager__search {
+  padding-left: 12px;
+  height: 44px;
+  box-sizing: border-box;
+}
+
+.file-manager__replace {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px var(--gap-md) 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, #f0b955 14%, transparent);
+}
+
+.file-manager__replace p {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+  color: var(--color-text-primary);
+  line-height: 1.4;
+}
+
+.file-manager__footer--picker {
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.file-manager__footer-info {
+  margin-right: auto;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
+
+.file-manager__footer-btn {
+  height: 46px;
+  padding: 0 22px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: var(--color-surface-muted);
+  color: var(--color-text-primary);
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.file-manager__footer-btn--primary {
+  background: var(--gradient-accent);
+  color: white;
+}
+
+.file-manager__footer-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.file-manager__filter-pick-all {
+  margin-left: auto;
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  background: var(--gradient-accent);
+  color: white;
+  font-weight: 600;
 }
 </style>

@@ -157,6 +157,8 @@ const handlePostMessage = (event: MessageEvent) => {
 };
 
 const handleKeydown = (event: KeyboardEvent) => {
+  // Escape belongs to the file picker while a plugin has it open over this dialog
+  if ((window as any).ncFiles?.isOpen?.()) return;
   if (event.key === 'Escape' && show.value && isClosable.value) {
     closeDialog();
   }
