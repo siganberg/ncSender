@@ -78,7 +78,7 @@
           </div>
         </header>
 
-        <div class="probe-main__body">
+        <div class="probe-main__body" :class="{ 'probe-main__body--picture': picturePanel }">
           <component
             :is="picturePanelComponent"
             v-if="picturePanel"
@@ -413,6 +413,65 @@
                 </div>
               </template>
             </template>
+            <template #plate>
+              <div v-if="probeType === 'autozero-touch'" class="azp">
+                <div class="azp__row">
+                  <span v-if="!plateOpen" class="azp__sum">
+                    Plate {{ plateShown(aztPlateThickness) }} {{ lengthUnit }} thick · pocket {{ plateShown(aztPocketSize) }} {{ lengthUnit }}
+                    <span v-if="plateCustom" class="azp__tag">Custom</span>
+                  </span>
+                  <span v-else class="azp__sum azp__sum--title">
+                    Plate size
+                    <span v-if="plateCustom" class="azp__tag">Custom</span>
+                  </span>
+                  <span class="azp__acts">
+                    <button v-if="plateOpen && plateCustom" type="button" class="azp__btn" :disabled="isProbing" @click="resetPlateSize()">Reset</button>
+                    <button type="button" class="azp__btn" :disabled="isProbing" @click="plateOpen = !plateOpen">
+                      {{ plateOpen ? 'Done' : 'Adjust' }}
+                    </button>
+                  </span>
+                </div>
+                <template v-if="plateOpen">
+                  <div class="azp__pair">
+                    <div class="probe-control-group">
+                      <label class="probe-label">Thickness (Z)</label>
+                      <div class="probe-input-wrapper probe-stepper-field" :class="{ 'azp__changed': aztPlateThickness !== AZT_THICKNESS }">
+                        <ProbeStepper
+                          :model-value="aztPlateThicknessInput"
+                          :step="fineTouchStep"
+                          :min="lim(1)"
+                          :max="lim(10)"
+                          :unit="lengthUnit"
+                          :disabled="isProbing"
+                          :invalid="!!errors.aztPlateThickness"
+                          @update:model-value="aztPlateThicknessInput = $event; validatePlateSize()"
+                          @change="savePlateSize()"
+                        />
+                        <span v-if="errors.aztPlateThickness" class="probe-error-tooltip">{{ errors.aztPlateThickness }}</span>
+                      </div>
+                    </div>
+                    <div class="probe-control-group">
+                      <label class="probe-label">Pocket (X/Y)</label>
+                      <div class="probe-input-wrapper probe-stepper-field" :class="{ 'azp__changed': aztPocketSize !== AZT_POCKET }">
+                        <ProbeStepper
+                          :model-value="aztPocketSizeInput"
+                          :step="fineTouchStep"
+                          :min="lim(40)"
+                          :max="lim(50)"
+                          :unit="lengthUnit"
+                          :disabled="isProbing"
+                          :invalid="!!errors.aztPocketSize"
+                          @update:model-value="aztPocketSizeInput = $event; validatePlateSize()"
+                          @change="savePlateSize()"
+                        />
+                        <span v-if="errors.aztPocketSize" class="probe-error-tooltip">{{ errors.aztPocketSize }}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <p class="azp__hint">Measured with calipers. Standard is {{ plateShown(AZT_THICKNESS) }} {{ lengthUnit }} thick, {{ plateShown(AZT_POCKET) }} {{ lengthUnit }} pocket.</p>
+                </template>
+              </div>
+            </template>
             <template #bit>
               <template v-if="probeType === 'autozero-touch'">
                   <div class="custom-dropdown" :class="{ 'custom-dropdown--open': dropdownOpen }">
@@ -707,6 +766,14 @@ const selectedSide = ref<string | null>(null);
 const xDimension = ref(100);
 const yDimension = ref(100);
 const rapidMovement = ref(2000);
+// AutoZero Touch plate size. Plates vary a little from the standard 5 / 45 mm,
+// so the user can enter their own measured plate under Adjust. Millimetres.
+const AZT_THICKNESS = 5;
+const AZT_POCKET = 45;
+const aztPlateThickness = ref(AZT_THICKNESS);
+const aztPocketSize = ref(AZT_POCKET);
+const plateOpen = ref(false);
+const plateCustom = computed(() => aztPlateThickness.value !== AZT_THICKNESS || aztPocketSize.value !== AZT_POCKET);
 const probeZFirst = ref(false);
 // Center probes: both axes, or one when the part only leaves room to probe one way.
 const centerAxes = ref('XY');
@@ -815,6 +882,11 @@ const retractDistanceInput = lengthProxy(retractDistance);
 const firstProbeFeedrateInput = feedProxy(firstProbeFeedrate);
 const secondProbeFeedrateInput = feedProxy(secondProbeFeedrate);
 const rapidMovementInput = feedProxy(rapidMovement);
+const aztPlateThicknessInput = lengthProxy(aztPlateThickness);
+const aztPocketSizeInput = lengthProxy(aztPocketSize);
+/** Plate sizes are measured with calipers: hundredths of a mm, thousandths of an inch. */
+const fineTouchStep = computed(() => (isImperial.value ? 0.001 : 0.01));
+const plateShown = (mm: number) => (isImperial.value ? showLength(mm).toFixed(3) : mm.toFixed(2));
 
 /** Bit diameters are stored in mm; the picker shows them converted. */
 const formatDiameter = (mm: number) =>
@@ -909,6 +981,8 @@ const errors = ref({
   firstProbeFeedrate: '',
   secondProbeFeedrate: '',
   rapidMovement: '',
+  aztPlateThickness: '',
+  aztPocketSize: '',
   xDimension: '',
   yDimension: ''
 });
@@ -1034,6 +1108,29 @@ const saveToolLengthSetterSetting = async (key: string, value: number, error: st
   } catch (error) {
     console.error('[ProbeDialog] Failed to save tool length setter setting', JSON.stringify({ key, error: error.message }));
   }
+};
+
+const validatePlateSize = () => {
+  const t1 = aztPlateThickness.value, p1 = aztPocketSize.value;
+  errors.value.aztPlateThickness = t1 >= 1 && t1 <= 10 ? '' : `Must be between ${lengthRange(1, 10)}`;
+  errors.value.aztPocketSize = p1 >= 40 && p1 <= 50 ? '' : `Must be between ${lengthRange(40, 50)}`;
+};
+
+const savePlateSize = async () => {
+  validatePlateSize();
+  if (errors.value.aztPlateThickness || errors.value.aztPocketSize) return;
+  try {
+    await updateSettings({ probe: { 'autozero-touch': {
+      plateThickness: aztPlateThickness.value, pocketSize: aztPocketSize.value } } });
+  } catch (error: any) {
+    console.error('[ProbeDialog] Failed to save AutoZero Touch plate size', JSON.stringify({ error: error?.message }));
+  }
+};
+
+const resetPlateSize = () => {
+  aztPlateThickness.value = AZT_THICKNESS;
+  aztPocketSize.value = AZT_POCKET;
+  void savePlateSize();
 };
 
 const validateRapidMovement = () => {
@@ -1415,6 +1512,8 @@ const resetTransientState = () => {
     firstProbeFeedrate: '',
     secondProbeFeedrate: '',
     rapidMovement: '',
+    aztPlateThickness: '',
+    aztPocketSize: '',
     xDimension: '',
     yDimension: ''
   };
@@ -1523,6 +1622,12 @@ watch(() => props.show, async (isShown) => {
         if (typeof settings.probe?.['standard-block']?.rapidMovement === 'number') {
           rapidMovement.value = settings.probe['standard-block'].rapidMovement;
           originalValues.value.rapidMovement = settings.probe['standard-block'].rapidMovement;
+        }
+        if (typeof settings.probe?.['autozero-touch']?.plateThickness === 'number') {
+          aztPlateThickness.value = settings.probe['autozero-touch'].plateThickness;
+        }
+        if (typeof settings.probe?.['autozero-touch']?.pocketSize === 'number') {
+          aztPocketSize.value = settings.probe['autozero-touch'].pocketSize;
         }
         if (typeof settings.probe?.['autozero-touch']?.rapidMovement === 'number') {
           rapidMovement.value = settings.probe['autozero-touch'].rapidMovement;
@@ -1812,6 +1917,8 @@ const handleStartProbe = async () => {
       xDimension: xDimension.value,
       yDimension: yDimension.value,
       rapidMovement: rapidMovement.value,
+      aztPlateThickness: aztPlateThickness.value,
+      aztPocketSize: aztPocketSize.value,
       probeZFirst: probeZFirst.value,
       centerAxes: centerAxes.value,
       toolDiameter: ballPointDiameter.value || 6,
@@ -2191,6 +2298,11 @@ const handleStartProbe = async () => {
 
 .probe-jog :deep(.jog-a) {
   display: none !important;
+}
+
+.probe-main__body--picture {
+  /* A picture panel fills the body exactly, so its own column does the scrolling. */
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .probe-main__body {

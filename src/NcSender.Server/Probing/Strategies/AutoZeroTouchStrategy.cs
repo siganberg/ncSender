@@ -5,8 +5,10 @@ namespace NcSender.Server.Probing.Strategies;
 public static class AutoZeroTouchStrategy
 {
     private const double Bounce = 3;
-    private const double PlateThickness = 5;
-    private const double AutoPlateInnerDimension = 45;
+    // The standard plate. Plates vary a little, so the probe dialog can override
+    // both from its plate size settings (thickness under the pad, pocket width).
+    public const double StandardPlateThickness = 5;
+    public const double StandardPocketSize = 45;
     private const double AutoDiameterFallback = 6.35;
     private const double TipEffectiveDiameter = 0.5;
     private const double RapidProbeBounce = 2;
@@ -46,8 +48,8 @@ public static class AutoZeroTouchStrategy
             AutoDiameterFallback, AutoDiameterFallback / 2);
     }
 
-    private static double ComputeSafeRapidDistance(double effectiveDiameter) =>
-        AutoPlateInnerDimension / 2 - effectiveDiameter;
+    private static double ComputeSafeRapidDistance(double pocketSize, double effectiveDiameter) =>
+        pocketSize / 2 - effectiveDiameter;
 
     public static List<string> BuildAxisProbeSequence(
         string axis, int directionSign, BitSpecification spec,
@@ -96,7 +98,8 @@ public static class AutoZeroTouchStrategy
         return code;
     }
 
-    public static List<string> GetZProbeRoutine(string selectedBitDiameter = "Auto")
+    public static List<string> GetZProbeRoutine(string selectedBitDiameter = "Auto",
+        double plateThickness = StandardPlateThickness)
     {
         return
         [
@@ -107,7 +110,7 @@ public static class AutoZeroTouchStrategy
             $"G0 Z{F(Bounce)}",
             $"G38.2 Z-{F(Bounce + 1)} F75",
             WaitCommand,
-            $"G10 L20 Z{F(PlateThickness)}",
+            $"G10 L20 Z{F(plateThickness)}",
             "G0 Z5",
             "G90",
             "G[#<return_units>]"
@@ -116,12 +119,12 @@ public static class AutoZeroTouchStrategy
 
     public static List<string> GetXProbeRoutine(
         string selectedSide, string selectedBitDiameter = "Auto",
-        double rapidMovement = 2000)
+        double rapidMovement = 2000, double pocketSize = StandardPocketSize)
     {
         var spec = ResolveBitSpecification(selectedBitDiameter);
         var isLeft = selectedSide == "Left" ? 1 : -1;
-        var halfClearance = AutoPlateInnerDimension / 2;
-        var safeRapidDistance = ComputeSafeRapidDistance(spec.EffectiveDiameter);
+        var halfClearance = pocketSize / 2;
+        var safeRapidDistance = ComputeSafeRapidDistance(pocketSize, spec.EffectiveDiameter);
 
         var code = new List<string>
         {
@@ -142,12 +145,12 @@ public static class AutoZeroTouchStrategy
 
     public static List<string> GetYProbeRoutine(
         string selectedSide, string selectedBitDiameter = "Auto",
-        double rapidMovement = 2000)
+        double rapidMovement = 2000, double pocketSize = StandardPocketSize)
     {
         var spec = ResolveBitSpecification(selectedBitDiameter);
         var isBottom = selectedSide == "Front" ? 1 : -1;
-        var halfClearance = AutoPlateInnerDimension / 2;
-        var safeRapidDistance = ComputeSafeRapidDistance(spec.EffectiveDiameter);
+        var halfClearance = pocketSize / 2;
+        var safeRapidDistance = ComputeSafeRapidDistance(pocketSize, spec.EffectiveDiameter);
 
         var code = new List<string>
         {
@@ -169,13 +172,13 @@ public static class AutoZeroTouchStrategy
     public static List<string> GetXYProbeRoutine(
         string selectedCorner, string selectedBitDiameter = "Auto",
         double rapidMovement = 2000, bool moveToZWorkspace = false,
-        bool skipZMovement = false)
+        bool skipZMovement = false, double pocketSize = StandardPocketSize)
     {
         var spec = ResolveBitSpecification(selectedBitDiameter);
         var isLeft = selectedCorner is "TopLeft" or "BottomLeft" ? 1 : -1;
         var isBottom = selectedCorner is "BottomLeft" or "BottomRight" ? 1 : -1;
-        var halfClearance = AutoPlateInnerDimension / 2;
-        var safeRapidDistance = ComputeSafeRapidDistance(spec.EffectiveDiameter);
+        var halfClearance = pocketSize / 2;
+        var safeRapidDistance = ComputeSafeRapidDistance(pocketSize, spec.EffectiveDiameter);
 
         var code = new List<string>
         {
@@ -210,16 +213,17 @@ public static class AutoZeroTouchStrategy
 
     public static List<string> GetXYZProbeRoutine(
         string selectedCorner, string selectedBitDiameter = "Auto",
-        double rapidMovement = 2000)
+        double rapidMovement = 2000, double plateThickness = StandardPlateThickness,
+        double pocketSize = StandardPocketSize)
     {
         var spec = ResolveBitSpecification(selectedBitDiameter);
 
         var code = new List<string>();
-        code.AddRange(GetZProbeRoutine(spec.DisplayDiameter));
+        code.AddRange(GetZProbeRoutine(spec.DisplayDiameter, plateThickness));
 
         code.AddRange(GetXYProbeRoutine(
             selectedCorner, spec.DisplayDiameter, rapidMovement,
-            moveToZWorkspace: true, skipZMovement: true));
+            moveToZWorkspace: true, skipZMovement: true, pocketSize: pocketSize));
 
         return code;
     }

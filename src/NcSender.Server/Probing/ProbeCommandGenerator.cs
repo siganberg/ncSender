@@ -182,26 +182,33 @@ public static class ProbeCommandGenerator
             return null;
         }
 
+        // The user's own plate size (Adjust in the dialog); the standard plate otherwise.
+        var thickness = GetDouble(opts, "aztPlateThickness", AutoZeroTouchStrategy.StandardPlateThickness);
+        var pocket = GetDouble(opts, "aztPocketSize", AutoZeroTouchStrategy.StandardPocketSize);
+        if (thickness is < 1 or > 10) { errors.Add("Plate thickness must be between 1 and 10 mm"); return null; }
+        if (pocket is < 40 or > 50) { errors.Add("Pocket size must be between 40 and 50 mm"); return null; }
+
         return axis switch
         {
-            "Z" => AutoZeroTouchStrategy.GetZProbeRoutine(bitDiameter),
+            "Z" => AutoZeroTouchStrategy.GetZProbeRoutine(bitDiameter, thickness),
 
             "X" => RequireXSide(opts, errors, side =>
                 AutoZeroTouchStrategy.GetXProbeRoutine(side, bitDiameter,
-                    GetDouble(opts, "rapidMovement", 2000))),
+                    GetDouble(opts, "rapidMovement", 2000), pocket)),
 
             "Y" => RequireYSide(opts, errors, side =>
                 AutoZeroTouchStrategy.GetYProbeRoutine(side, bitDiameter,
-                    GetDouble(opts, "rapidMovement", 2000))),
+                    GetDouble(opts, "rapidMovement", 2000), pocket)),
 
             "XY" => RequireCorner(opts, errors, corner =>
                 AutoZeroTouchStrategy.GetXYProbeRoutine(corner, bitDiameter,
                     GetDouble(opts, "rapidMovement", 2000),
-                    GetBool(opts, "returnToXYZero") || GetBool(opts, "moveToZero"))),
+                    GetBool(opts, "returnToXYZero") || GetBool(opts, "moveToZero"),
+                    pocketSize: pocket)),
 
             "XYZ" => RequireCorner(opts, errors, corner =>
                 AutoZeroTouchStrategy.GetXYZProbeRoutine(corner, bitDiameter,
-                    GetDouble(opts, "rapidMovement", 2000))),
+                    GetDouble(opts, "rapidMovement", 2000), thickness, pocket)),
 
             _ => AddError(errors, "Invalid probing axis for AutoZero touch")
         };

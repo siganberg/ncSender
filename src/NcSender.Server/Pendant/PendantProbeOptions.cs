@@ -53,6 +53,10 @@ internal static class PendantProbeOptions
             ["ncZeroAirMode"] = Str(read("probe.nczeroair.mode") is JsonValue mode
                 && mode.TryGetValue<string>(out var modeName) && modeName == "edge" ? "edge" : "hole"),
 
+            // AutoZero Touch: the user's own plate size, when they adjusted it.
+            ["aztPlateThickness"] = Num(Number("probe.autozero-touch.plateThickness", 5)),
+            ["aztPocketSize"]     = Num(Number("probe.autozero-touch.pocketSize", 45)),
+
             ["selectedBitDiameter"] = Str(currentToolDiameter is { } dia
                 ? dia.ToString(CultureInfo.InvariantCulture) : "Auto"),
         };

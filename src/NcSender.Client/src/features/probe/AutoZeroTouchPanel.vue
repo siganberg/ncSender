@@ -89,6 +89,9 @@
         </div>
       </div>
 
+      <!-- The plate's own size, folded away until the user wants to adjust it. -->
+      <slot name="plate"></slot>
+
       <div class="aza__note">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
         <div><b>{{ tr(`start.${routine.start}.title`) }}</b> {{ tr(`start.${routine.start}.text`) }}</div>
