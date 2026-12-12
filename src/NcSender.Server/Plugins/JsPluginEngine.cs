@@ -408,6 +408,11 @@ public partial class JsPluginEngine : IJsPluginEngine
                     jsController.Set("overrideControl", JsValue.FromObject(engine,
                         _cncController.ActiveProtocol?.SupportsOverrideControl ?? true));
                     jsContext.Set("controller", jsController);
+                    // What this ncSender can do for plugins: a plugin checks a flag
+                    // instead of an app version (Pro and Community number differently).
+                    var jsHost = new JsObject(engine);
+                    jsHost.Set("manualSwapPrompt", JsValue.FromObject(engine, true)); // MSG codes ending _<from>_TO_<to>
+                    jsContext.Set("host", jsHost);
                     jsContext.Set("sourceId", context.Meta?.SourceId is not null
                         ? JsValue.FromObject(engine, context.Meta.SourceId)
                         : JsValue.Null);

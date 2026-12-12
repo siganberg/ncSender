@@ -628,15 +628,10 @@ public class PluginManager : IPluginManager
 
             if (!plugin.Manifest.Messages.TryGetValue(messageCode, out var config))
             {
-                // Try stripping trailing tool number suffix (e.g. LOAD_MESSAGE_MANUAL_5 → LOAD_MESSAGE_MANUAL)
-                var lastUnderscore = messageCode.LastIndexOf('_');
-                if (lastUnderscore > 0 && int.TryParse(messageCode[(lastUnderscore + 1)..], out _))
-                {
-                    var baseCode = messageCode[..lastUnderscore];
-                    if (!plugin.Manifest.Messages.TryGetValue(baseCode, out config))
-                        return null;
-                }
-                else
+                // Strip the tool number suffix (LOAD_MESSAGE_MANUAL_5 → LOAD_MESSAGE_MANUAL,
+                // MANUAL_SWAP_TOOL_13_TO_5 → MANUAL_SWAP_TOOL)
+                var parts = PluginMessageCode.Split(messageCode);
+                if (parts.Tool is null || !plugin.Manifest.Messages.TryGetValue(parts.Base, out config))
                     return null;
             }
 

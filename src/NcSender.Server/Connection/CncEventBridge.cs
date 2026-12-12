@@ -5,6 +5,7 @@ using NcSender.Core.Interfaces;
 using NcSender.Core.Models;
 using NcSender.Core.Constants;
 using NcSender.Server.Infrastructure;
+using NcSender.Server.Plugins;
 
 namespace NcSender.Server.Connection;
 
@@ -837,16 +838,21 @@ public class CncEventBridge
     /// What the app draws a plugin prompt as a step list from, or null when
     /// the plugin gave no heading: the prompt then keeps its sentence.
     /// </summary>
-    internal static Dictionary<string, string>? StepListData(PluginDialogInfo dialog, int? tool, string? toolName)
+    internal static Dictionary<string, string>? StepListData(PluginDialogInfo dialog, int? tool, string? toolName,
+        int? fromTool = null, string? fromToolName = null)
     {
         if (string.IsNullOrWhiteSpace(dialog.Heading)) return null;
 
         var toolSaid = tool is int n ? $"T{n}" : "the tool";
+        var fromSaid = fromTool is int f ? $"T{f}" : "the current tool";
         var data = new Dictionary<string, string> { ["kind"] = "steps" };
         void Put(string key, string? text)
         {
-            if (!string.IsNullOrWhiteSpace(text)) data[key] = text.Replace("{toolNumber}", toolSaid);
+            if (!string.IsNullOrWhiteSpace(text))
+                data[key] = text.Replace("{fromToolNumber}", fromSaid).Replace("{toolNumber}", toolSaid);
         }
+        if (fromTool is int ft) data["fromToolId"] = $"T{ft}";
+        Put("fromToolName", fromToolName);
 
         Put("heading", dialog.Heading);
         if (tool is int id) data["toolId"] = $"T{id}";
@@ -861,20 +867,79 @@ public class CncEventBridge
         return data;
     }
 
+    /// <summary>
+    /// A plugin sent a message its manifest has no prompt for. If an M0
+    /// follows and the machine holds, it would sit there with nothing on
+    /// screen: offer a plain Continue / Abort instead. A message without a
+    /// pause after it is just information and opens nothing.
+    /// </summary>
+    private async Task PromptForUnexplainedPauseAsync(string normalizedName, string messageCode)
+    {
+        try
+        {
+            static bool Holding(string? s) => s?.StartsWith("Hold", StringComparison.OrdinalIgnoreCase) == true;
+            var until = DateTime.UtcNow.AddSeconds(3);
+            while (!Holding(_context.State.MachineState.Status) && DateTime.UtcNow < until)
+                await Task.Delay(100);
+            if (!Holding(_context.State.MachineState.Status)) return;
+
+            var plugin = _pluginManager.ListLoaded().Find(p =>
+            {
+                var dot = p.Id.LastIndexOf('.');
+                var shortId = dot >= 0 ? p.Id[(dot + 1)..] : p.Id;
+                return shortId.Equals(normalizedName, StringComparison.OrdinalIgnoreCase);
+            });
+            var name = string.IsNullOrWhiteSpace(plugin?.Name) ? normalizedName : plugin!.Name;
+            _logger.LogWarning("Plugin {Name} paused on {Code}, which has no prompt text; showing a plain Continue/Abort prompt",
+                normalizedName, messageCode);
+
+            static string html(string s) => System.Net.WebUtility.HtmlEncode(s);
+            var chosen = await _gates.AskAsync(new GateOptions(
+                Title: "Paused",
+                Message: $"<strong>{html(name)}</strong> paused the machine ({html(messageCode)}). Check the machine, then press Continue to go on or Abort to stop.",
+                Variant: "warning",
+                Buttons: new List<GateButton> { new("abort", "Abort", "danger"), new("continue", "Continue", "primary", IsDefault: true) },
+                Source: $"plugin:{normalizedName}",
+                Persist: false,
+                Key: $"plugin:{normalizedName}:{messageCode}",
+                MessageHtml: true));
+
+            if (chosen == "abort")
+                await DispatchGateAbortAsync(new PluginDialogInfo { PluginId = plugin?.Id ?? normalizedName, Title = "Paused" });
+            else if (chosen == "continue")
+                await DispatchGateContinueAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not prompt for plugin pause {Name}:{Code}", normalizedName, messageCode);
+        }
+    }
+
     private async Task HandlePluginMessageAsync(string normalizedName, string messageCode)
     {
         var dialog = _pluginManager.GetPluginMessageDialog(normalizedName, messageCode);
         if (dialog is null)
         {
             _logger.LogDebug("No dialog config for plugin message {Name}:{Code}", normalizedName, messageCode);
+            _ = PromptForUnexplainedPauseAsync(normalizedName, messageCode);
             return;
         }
 
         // Substitute {toolNumber} placeholder — same styling the old HTML modal used.
         int? promptTool = null;
         string? promptToolName = null;
-        var lastUnderscore = messageCode.LastIndexOf('_');
-        if (lastUnderscore > 0 && int.TryParse(messageCode[(lastUnderscore + 1)..], out var toolNum))
+        string? fromToolName = null;
+        var codeParts = PluginMessageCode.Split(messageCode);
+        // A swap names the tool coming out too: {fromToolNumber}
+        if (codeParts.FromTool is int fromNum)
+        {
+            fromToolName = await DescribeToolAsync(fromNum);
+            var fromStyled = $"<strong style=\"color: var(--color-accent);\">T{fromNum}</strong>";
+            if (fromToolName is not null)
+                fromStyled += $" <strong style=\"color: var(--color-accent);\">({System.Net.WebUtility.HtmlEncode(fromToolName)})</strong>";
+            dialog.Message = dialog.Message.Replace("{fromToolNumber}", fromStyled);
+        }
+        if (codeParts.Tool is int toolNum)
         {
             promptTool = toolNum;
             var isFailure = messageCode.Contains("FAILED_", StringComparison.OrdinalIgnoreCase);
@@ -945,7 +1010,7 @@ public class CncEventBridge
             Steps: (IReadOnlyList<GateStep>?)steps,
             StepConfig: stepConfig,
             MessageHtml: true,
-            Data: StepListData(dialog, promptTool, promptToolName)));
+            Data: StepListData(dialog, promptTool, promptToolName, codeParts.FromTool, fromToolName)));
 
         if (chosen == "abort")
             await DispatchGateAbortAsync(dialog);

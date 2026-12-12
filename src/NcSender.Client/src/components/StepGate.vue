@@ -20,6 +20,10 @@
       <span v-if="gate.data.toolName" class="sg__tool-name">{{ gate.data.toolName }}</span>
     </div>
 
+    <div v-if="gate.data?.fromToolId" class="sg__out">
+      <span>Take out <b>{{ gate.data.fromToolId }}</b><template v-if="gate.data.fromToolName"> · {{ gate.data.fromToolName }}</template></span>
+    </div>
+
     <ol v-if="steps.length" class="sg__steps">
       <li
         v-for="(step, i) in steps"
@@ -146,6 +150,15 @@ const holdHint = computed(() => {
   background: color-mix(in srgb, var(--color-accent) 14%, transparent);
   border-radius: 8px;
 }
+.sg__out {
+  padding: 8px 14px;
+  font-size: 1rem;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+}
+.sg__out b { color: var(--color-text-primary); font-weight: 700; }
 .sg__tool-name { min-width: 0; font-size: 1.1rem; font-weight: 600; color: var(--color-text-primary); overflow-wrap: anywhere; }
 
 .sg__steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
