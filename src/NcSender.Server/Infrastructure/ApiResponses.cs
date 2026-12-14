@@ -8,6 +8,8 @@ namespace NcSender.Server.Infrastructure;
 public record ApiSuccess(bool Success);
 public record ApiSuccessMessage(bool Success, string Message);
 public record ApiError(string Error);
+/// <summary>A refused Tool Numbering change (see ToolNumberingSwitch).</summary>
+public record ToolNumberingRefusalResponse(string Error, string Code, int Tool, string? Name);
 
 // === Probing ===
 public record ProbeStartResponse(bool Success, double? MeasuredX, double? MeasuredY);

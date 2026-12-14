@@ -570,10 +570,32 @@ public static class ServerBuilder
                 : Results.NotFound(new ApiError($"Setting '{name}' not found"));
         });
 
-        app.MapPatch("/api/settings", async (HttpContext context, ISettingsManager sm, IBroadcaster broadcaster, IPendantManager pendant) =>
+        app.MapPatch("/api/settings", async (HttpContext context, ISettingsManager sm, IBroadcaster broadcaster, IPendantManager pendant,
+            ICncController cnc, IServerContext serverContext, IToolService toolService, ILogger<Program> logger) =>
         {
             var body = await context.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>();
             if (body is null) return Results.BadRequest("Invalid JSON");
+
+            // Tool Numbering with a tool in the spindle: translate the current
+            // tool number to the new scheme, or refuse (ToolNumberingSwitch).
+            ToolNumberingSwitch.Plan? numberingPlan = null;
+            if (body["tool"] is System.Text.Json.Nodes.JsonObject toolPatch
+                && toolPatch["numbering"] is System.Text.Json.Nodes.JsonValue numberingValue
+                && numberingValue.TryGetValue<string>(out var newNumbering))
+            {
+                var (plan, refusal) = ToolNumberingSwitch.Check(
+                    ToolNumberingSwitch.Normalize(sm.GetSetting<string>(ToolNumbering.Setting, ToolNumbering.Slot)),
+                    ToolNumberingSwitch.Normalize(newNumbering),
+                    serverContext.State.MachineState, serverContext.State.JobLoaded?.Status,
+                    await toolService.GetLibraryAsync());
+                if (refusal is not null)
+                {
+                    logger.LogInformation("Tool Numbering change refused: {Reason}", refusal.Message);
+                    return Results.Json(new ToolNumberingRefusalResponse(refusal.Message, refusal.Code, refusal.Tool, refusal.Name),
+                        NcSenderJsonContext.Default.ToolNumberingRefusalResponse, statusCode: 409);
+                }
+                numberingPlan = plan;
+            }
 
             await sm.SaveSettings(body);
             using var settingsDoc = System.Text.Json.JsonDocument.Parse(body.ToJsonString());
@@ -583,6 +605,13 @@ public static class ServerBuilder
                     new WsRemoteControlState(sm.GetSetting<bool>("remoteControl.enabled", false)),
                     NcSenderJsonContext.Default.WsRemoteControlState);
             pendant.NotifySettingsChanged();
+
+            if (numberingPlan is not null && cnc.IsConnected)
+            {
+                logger.LogInformation("Tool Numbering changed with T{From} loaded: now T{To}", numberingPlan.From, numberingPlan.To);
+                await cnc.SendCommandAsync($"M61 Q{numberingPlan.To}",
+                    new CommandOptions { Meta = new CommandMeta { SourceId = "system" } });
+            }
 
             return Results.Ok(new SettingsSaveResponse(true, "Settings updated successfully", sm.ReadAll()));
         });

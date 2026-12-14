@@ -498,6 +498,7 @@
                 <p>M6 T5 loads the tool with Tool ID 5 in the Tool Library, whichever slot it is in. A tool in no slot is changed by hand and gets its own button. Use this to keep the tool numbers from your CAM.</p>
               </button>
             </div>
+            <p v-if="toolNumberingError" class="numbering-error" role="alert">{{ toolNumberingError }}</p>
           </div>
 
           <div class="settings-section">
@@ -1573,11 +1574,21 @@ const showManualButton = ref(initialSettings?.tool?.manual ?? true);
 // Settings → Tool Changer → Tool Numbering: 'slot' (classic, the default) or
 // 'toolId'. Decides what M6 T<n> loads and whether the Manual button shows.
 const toolNumbering = ref<string>(initialSettings?.tool?.numbering ?? 'slot');
+// Refused while a job runs, or when the tool in the spindle has no number in
+// the new scheme (the server says why); the old choice stays selected.
+const toolNumberingError = ref('');
 const selectToolNumbering = async (value: string) => {
   if (toolNumbering.value === value) return;
+  const previous = toolNumbering.value;
   toolNumbering.value = value;
+  toolNumberingError.value = '';
   const { updateSettings } = await import('./lib/settings-store.js');
-  await updateSettings({ tool: { numbering: value } });
+  try {
+    await updateSettings({ tool: { numbering: value } });
+  } catch (error) {
+    toolNumbering.value = previous;
+    toolNumberingError.value = error instanceof Error ? error.message : String(error);
+  }
 };
 const showTLSButton = ref(initialSettings?.tool?.tls ?? true);
 const showProbeButton = ref(initialSettings?.tool?.probe ?? false);
@@ -5398,6 +5409,15 @@ const themeLabel = computed(() => (theme.value === 'dark' ? 'Dark' : 'Light'));
 
 .numbering-mode p {
   margin: 4px 0 0;
+}
+
+.numbering-error {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #e5484d 14%, transparent);
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
 }
 
 .numbering-mode__title {

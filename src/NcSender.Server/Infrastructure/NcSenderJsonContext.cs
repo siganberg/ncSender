@@ -142,6 +142,7 @@ namespace NcSender.Server.Infrastructure;
 [JsonSerializable(typeof(ProbeStartResponse))]
 [JsonSerializable(typeof(ApiSuccessMessage))]
 [JsonSerializable(typeof(ApiError))]
+[JsonSerializable(typeof(ToolNumberingRefusalResponse))]
 [JsonSerializable(typeof(HealthResponse))]
 [JsonSerializable(typeof(AppInfoResponse))]
 [JsonSerializable(typeof(SerialPortItem))]
