@@ -1,3 +1,4 @@
+using NcSender.Server.Plugins;
 using Microsoft.Extensions.Hosting;
 using System.Globalization;
 using System.Text.Json.Nodes;
@@ -176,6 +177,44 @@ public sealed class RapidChangePower : BackgroundService
     private (string Why, long WakeAt, long Since)? _hibernation;
     private DateOnly _quietSentOn;
     private long _quietCheckedAt;
+    private long _outputCheckedAt;
+    private bool _coverOutput;
+
+    /// <summary>
+    /// The cover is offered as an output (Settings > Auxiliary Outputs, macros,
+    /// jobs) while the board is paired or on a cable, unless it is known to
+    /// have no cover. Switching it wakes the board first, like the page's toggle.
+    /// </summary>
+    private void SyncCoverOutput()
+    {
+        var want = InUse && NcRapidChange.LastHasCover != false;
+        if (want == _coverOutput) return;
+        var outputs = _services.GetRequiredService<PluginOutputRegistry>();
+        if (want) outputs.Register(NcRapidChange.Id, NcRapidChange.CoverOutputId, NcRapidChange.CoverOutputName, SwitchCover);
+        else outputs.Remove(NcRapidChange.Id, NcRapidChange.CoverOutputId);
+        _coverOutput = want;
+    }
+
+    private void SwitchCover(bool open) => _ = Task.Run(async () =>
+    {
+        var outputs = _services.GetRequiredService<PluginOutputRegistry>();
+        try
+        {
+            if (!CanAsk && !await EnsureAwakeAsync().ConfigureAwait(false))
+            {
+                _logger.LogWarning("RapidChangeATC Air cover: the board did not wake");
+                outputs.Refresh();
+                return;
+            }
+            await NcRapidChange.MoveCoverAsync(Accessories, open).ConfigureAwait(false);
+            outputs.SetState(NcRapidChange.Id, NcRapidChange.CoverOutputId, open);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("RapidChangeATC Air cover: {Message}", ex.Message);
+            outputs.Refresh();
+        }
+    });
     private const string QuietKey = "accessories.rapidChange.quiet";
 
     /// <summary>"$HIBERNATE:idle:0" -> (idle, 0). False for "$HIBERNATE:USB" (refused on a cable) and anything else.</summary>
@@ -269,6 +308,11 @@ public sealed class RapidChangePower : BackgroundService
             try
             {
                 var now = Environment.TickCount64;
+                if (now - _outputCheckedAt >= 2_000)
+                {
+                    _outputCheckedAt = now;
+                    SyncCoverOutput();
+                }
                 if (now - _quietCheckedAt >= 20_000)
                 {
                     _quietCheckedAt = now;

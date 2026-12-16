@@ -108,10 +108,20 @@
                 {{ rcPower.awake ? rapidChangeLabels.awake : rapidChangeLabels.lowPower }}
               </span>
               <span v-if="rcPower?.error" class="acc-chip acc-chip--low">{{ rcPower.error }}</span>
+              <span v-if="rcPower?.coverError" class="acc-chip acc-chip--low">{{ rcPower.coverError }}</span>
               <span v-if="!roomy && selected.connected && selected.batteryState" class="acc-chip"
                     :class="{ 'acc-chip--low': selected.batteryLow }">{{ batteryText(selected) }}</span>
               <span v-if="!roomy && selected.currentVersion" class="acc-chip">{{ ui.firmwareChip(selected.currentVersion) }}</span>
             </div>
+          </div>
+          <!-- The dust cover: open or closed. At rest the toggle wakes it first. -->
+          <div v-if="rcPower && rcPower.hasCover !== false && rcPower.moveCover" class="acc-hero-toggle">
+            <span class="acc-hero-toggle-text">
+              <span class="acc-hero-toggle-label">{{ rapidChangeLabels.cover }}</span>
+              <span class="acc-hero-toggle-state">{{ rcPower.coverOpen ? rapidChangeLabels.coverIsOpen : rapidChangeLabels.coverIsClosed }}</span>
+            </span>
+            <ToggleSwitch :model-value="rcPower.coverOpen" :disabled="rcPower.coverMoving"
+                          @update:model-value="(v: boolean) => rcPower?.moveCover?.(v)" />
           </div>
           <!-- Deep sleep until its button is pressed; only offered on battery.
                Held for a second, since ncSender cannot wake it again. -->
@@ -704,6 +714,7 @@ const rapidChangeLabels: Record<string, string> = {
   connectFirst: "Connect the RapidChangeATC Air, by cable or paired to the Wireless Receiver, to see its settings.",
   reading: "Reading settings…",
   sensors: "Sensors",
+  options: "Options",
   sensor: "Sensor",
   hibernate: "Hibernate",
   hibernating: "Hibernating…",
@@ -1468,9 +1479,10 @@ onUnmounted(() => {
 }
 .acc-cols--roomy > :deep(*) { margin: 0; }
 .acc-cols--roomy > :deep(*:last-child:nth-child(odd)) { grid-column: 1 / -1; }
-/* The dust cover card grows with its servo settings, so it goes last, across
-   the full width, and the Device card takes its place beside the sensors. */
-.acc-cols--roomy > :deep(.rc-card--cover) { order: 1; grid-column: 1 / -1; }
+/* The dust cover card goes last, beside the Device card. With its servo
+   settings shown it grows, so then it takes the full width. */
+.acc-cols--roomy > :deep(.rc-card--cover) { order: 1; }
+.acc-cols--roomy > :deep(.rc-card--cover.rc-card--tall) { grid-column: 1 / -1; }
 .acc-cols--roomy:has(.rc-card--cover) > :deep(*:last-child:nth-child(odd)) { grid-column: auto; }
 /* Same for the radio's list of paired devices, when there are other cards to put first. */
 .acc-cols--roomy > .acc-card--grow:not(:first-child:nth-last-child(2)) { order: 1; grid-column: 1 / -1; }
@@ -1673,6 +1685,14 @@ onUnmounted(() => {
 .acc-hero-text { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .acc-hero .acc-panel-title { font-size: 1.3rem; }
 .acc-hero-btn { position: relative; overflow: hidden; min-height: 44px; padding: 0 18px; }
+/* A switch in the page header (the dust cover), sized like the buttons beside it. */
+.acc-hero-toggle {
+  display: inline-flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px;
+  border: 1px solid var(--color-border); border-radius: var(--radius-small, 6px);
+}
+.acc-hero-toggle-text { display: flex; flex-direction: column; line-height: 1.15; }
+.acc-hero-toggle-label { font-size: 0.85rem; font-weight: 600; color: var(--color-text-primary); }
+.acc-hero-toggle-state { font-size: 0.72rem; color: var(--color-text-secondary); }
 .acc-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 /* Hold to confirm: the fill grows across the button for a second. */
 .acc-hero-btn--hold { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; touch-action: none; user-select: none; }

@@ -1,3 +1,4 @@
+using NcSender.Server.Plugins;
 using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -36,7 +37,14 @@ public static class NcRapidChange
     private const int WriteTimeoutMs = 2500;
     private const string Resting = "The RapidChangeATC Air is in low power. Wake it to read its settings.";
     // What was last read, for when it rests and is not asked.
-    private static bool _lastHasCover;
+    private static bool? _lastHasCover;   // null until read
+    internal static bool? LastHasCover => _lastHasCover;
+
+    /// <summary>The cover as an output in Settings > Auxiliary Outputs:
+    /// "(PLUGIN:ncrapidchange:out cover 1)" opens it, "… 0)" closes it.
+    /// Registered by <see cref="RapidChangePower"/> while the board is paired.</summary>
+    public const string CoverOutputId = "cover";
+    public const string CoverOutputName = "RapidChangeATC Air Cover";
     private static (bool Tls, bool Ir) _lastEnabled = (true, true);
     private const int WakeAnswerMs = 5000;   // at rest it listens once every 2 s
     private const string NoAnswer = "The RapidChangeATC Air did not answer. Check that it is on, and paired or cabled.";
@@ -261,14 +269,18 @@ public static class NcRapidChange
         static IResult Unreachable(string message) =>
             Results.Json(new ApiError(message), NcSenderJsonContext.Default.ApiError, statusCode: 503);
 
-        app.MapGet(root + "/state", async (AccessoryService svc, RapidChangePower power) =>
+        app.MapGet(root + "/state", async (AccessoryService svc, RapidChangePower power, PluginOutputRegistry outputs) =>
         {
             // Resting over the radio: nothing is asked. It listens once every
             // two seconds and holds only a few lines, so a page polling it
             // would push a real command (a wake) out.
             if (!power.CanAsk) return Results.Ok(new RapidChangeState(false, false, false, _lastHasCover, false));
             var state = await ReadStateAsync(svc);
-            if (state is not null) _lastHasCover = state.HasCover;
+            if (state is not null)
+            {
+                _lastHasCover = state.HasCover;
+                outputs.SetState(Id, CoverOutputId, state.CoverOpen);
+            }
             return state is null ? Unreachable(NoAnswer) : Results.Ok(state);
         });
 
@@ -287,14 +299,24 @@ public static class NcRapidChange
         app.MapGet(root + "/settings", async (AccessoryService svc, RapidChangePower power) =>
         {
             if (!power.CanAsk) return Unreachable(Resting);
-            try { return Results.Ok(await ReadSettingsAsync(svc)); }
+            try
+            {
+                var s = await ReadSettingsAsync(svc);
+                _lastHasCover = s.HasCover;
+                return Results.Ok(s);
+            }
             catch (InvalidOperationException ex) { return Unreachable(ex.Message); }
         });
 
         app.MapPost(root + "/settings", async (RapidChangeSettingsRequest req, AccessoryService svc, RapidChangePower power) =>
         {
             if (!power.CanAsk && !await power.EnsureAwakeAsync()) return Unreachable(NoAnswer);
-            try { return Results.Ok(await UpdateAsync(svc, req)); }
+            try
+            {
+                var s = await UpdateAsync(svc, req);
+                _lastHasCover = s.HasCover;
+                return Results.Ok(s);
+            }
             catch (InvalidOperationException ex) { return Results.BadRequest(new ApiError(ex.Message)); }
         });
 
@@ -329,9 +351,15 @@ public static class NcRapidChange
                 : Results.Ok();
         });
 
-        app.MapPost(root + "/cover", async (RapidChangeCoverRequest req, AccessoryService svc) =>
+        // A resting board is woken first, so the toggle works from low power too.
+        app.MapPost(root + "/cover", async (RapidChangeCoverRequest req, AccessoryService svc, RapidChangePower power, PluginOutputRegistry outputs) =>
         {
-            try { await MoveCoverAsync(svc, req.Open); }
+            if (!power.CanAsk && !await power.EnsureAwakeAsync()) return Unreachable(NoAnswer);
+            try
+            {
+                await MoveCoverAsync(svc, req.Open);
+                outputs.SetState(Id, CoverOutputId, req.Open);
+            }
             catch (InvalidOperationException ex) { return Results.BadRequest(new ApiError(ex.Message)); }
             return Results.Ok();
         });

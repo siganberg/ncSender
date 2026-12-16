@@ -11,4 +11,11 @@ export const rapidChangePower = reactive({
   wake: null as (() => void) | null,
   hibernating: false,
   hibernate: null as (() => void) | null,
+  // The dust cover, opened and closed from the page header. hasCover is null
+  // while not known (asleep since ncSender started).
+  hasCover: null as boolean | null,
+  coverOpen: false,
+  coverMoving: false,
+  coverError: '',
+  moveCover: null as ((open: boolean) => void) | null,
 });

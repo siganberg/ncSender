@@ -30,7 +30,7 @@
   <template v-if="connected && settings">
     <section class="rc-card">
       <div class="rc-card-header">
-        <h3 class="rc-card-title">{{ labels.sensors }}</h3>
+        <h3 class="rc-card-title">{{ labels.options }}</h3>
       </div>
       <p v-if="resting" class="rc-note rc-note--flush rc-note--below">{{ labels.restingNote }}</p>
       <table class="rc-inputs">
@@ -73,25 +73,21 @@
                   @pointercancel="release" @contextmenu.prevent>+</button>
         </div>
       </div>
-      <p class="rc-note">{{ labels.sensorsNote }}</p>
-    </section>
-
-    <section class="rc-card rc-card--cover" :class="{ 'rc-card--tall': settings.hasCover }">
-      <div class="rc-card-header">
-        <h3 class="rc-card-title">{{ labels.cover }}</h3>
-        <div v-if="settings.hasCover" class="rc-actions">
-          <span v-if="state" class="rc-cover-state">{{ state.coverOpen ? labels.coverIsOpen : labels.coverIsClosed }}</span>
-          <button type="button" class="rc-btn" :disabled="moving" @click="moveCover(true)">{{ labels.open }}</button>
-          <button type="button" class="rc-btn" :disabled="moving" @click="moveCover(false)">{{ labels.close }}</button>
-        </div>
-      </div>
-      <div class="rc-row rc-row--first">
+      <!-- Opening and closing the cover is in the page header. -->
+      <div class="rc-row">
         <span class="rc-row-label">{{ labels.hasCover }}</span>
         <ToggleSwitch :model-value="settings.hasCover" :disabled="saving"
                       @update:model-value="(v: boolean) => save({ hasCover: v })" />
       </div>
+      <p class="rc-note">{{ labels.sensorsNote }}</p>
+    </section>
 
-      <template v-if="settings.hasCover">
+    <!-- Servo tuning, hidden for now (showServoTuning). -->
+    <section v-if="settings.hasCover && showServoTuning" class="rc-card rc-card--cover rc-card--tall">
+      <div class="rc-card-header">
+        <h3 class="rc-card-title">{{ labels.cover }}</h3>
+      </div>
+      <template v-if="true">
         <div v-for="servo in servos" :key="servo.id" class="rc-servo">
           <div class="rc-servo-head">
             <span class="rc-servo-title">{{ servo.title }}</span>
@@ -131,7 +127,6 @@
         </div>
         <p class="rc-note">{{ labels.coverNote }}</p>
       </template>
-      <p v-else class="rc-note">{{ labels.noCoverNote }}</p>
     </section>
 
     <section class="rc-card">
@@ -192,7 +187,7 @@ interface Settings {
   hibernateMin?: number | null;
 }
 interface Power { hibernating: boolean; why: string | null; wakeAt: number; quietEnabled: boolean; quietStart: string; quietWake: string }
-interface State { tls: boolean; ir: boolean; coverOpen: boolean; hasCover: boolean; awake: boolean }
+interface State { tls: boolean; ir: boolean; coverOpen: boolean; hasCover: boolean | null; awake: boolean }
 type NumKey = 'frontOpenUs' | 'frontCloseUs' | 'backOpenUs' | 'backCloseUs' | 'moveMs' | 'filterMs' | 'hibernateMin';
 type ServoId = 'F' | 'B';
 
@@ -207,6 +202,14 @@ const state = ref<State | null>(null);
 const error = ref('');
 const saving = ref(false);
 const moving = ref(false);
+// Servo positions and travel time are hidden for now: the firmware defaults
+// work, and the tuning confused regular users. Set true to bring them back.
+const showServoTuning = false;
+// While a move is in flight the toggle shows where it is going; otherwise it
+// follows the device, which also moves the cover by itself (side button,
+// wake, low power).
+const coverTarget = ref<boolean | null>(null);
+const coverOpen = computed(() => coverTarget.value ?? !!state.value?.coverOpen);
 // What the steppers show. Servo positions stay here until Save positions;
 // the two times are sent a moment after the last change.
 const draft = reactive<Record<NumKey, number>>({
@@ -323,12 +326,17 @@ async function go(servo: ServoId, us: number) {
 
 async function moveCover(open: boolean) {
   moving.value = true;
+  coverTarget.value = open;
   error.value = '';
+  rapidChangePower.coverError = '';
   try {
     await call('/cover', { open });
+    if (state.value) state.value = { ...state.value, coverOpen: open };
   } catch (e: any) {
     error.value = e?.message ?? String(e);
+    rapidChangePower.coverError = error.value;
   } finally {
+    coverTarget.value = null;
     moving.value = false;
   }
 }
@@ -503,8 +511,15 @@ function start() {
   }, 1000);
 }
 watch(() => props.connected, start);
-onMounted(() => { rapidChangePower.wake = wake; rapidChangePower.hibernate = hibernate; offPushed = api.on('dongle:device-message', onPushed); start(); });
-onUnmounted(() => { rapidChangePower.wake = null; rapidChangePower.hibernate = null; rapidChangePower.awake = null; offPushed?.(); offPushed = null; stop(); });
+// The cover's toggle lives in the page header: it reads and moves the cover through here.
+watch(() => [settings.value?.hasCover ?? state.value?.hasCover ?? null, coverOpen.value, moving.value] as const,
+  ([has, open, busy]) => {
+    rapidChangePower.hasCover = has;
+    rapidChangePower.coverOpen = open;
+    rapidChangePower.coverMoving = busy;
+  }, { immediate: true });
+onMounted(() => { rapidChangePower.moveCover = moveCover; rapidChangePower.wake = wake; rapidChangePower.hibernate = hibernate; offPushed = api.on('dongle:device-message', onPushed); start(); });
+onUnmounted(() => { rapidChangePower.moveCover = null; rapidChangePower.hasCover = null; rapidChangePower.wake = null; rapidChangePower.hibernate = null; rapidChangePower.awake = null; offPushed?.(); offPushed = null; stop(); });
 </script>
 
 <style scoped>

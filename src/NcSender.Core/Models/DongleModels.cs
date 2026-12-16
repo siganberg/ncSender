@@ -114,7 +114,8 @@ public record AccessoryInputPullUpRequest(int Input, bool PullUp);
 public record AccessoryInputsState(List<bool> Inverted, List<bool> Triggered, List<bool>? PullUp = null);
 
 /// <summary>RapidChangeATC Air: what it reads right now. Triggered values are after the device's own invert.</summary>
-public record RapidChangeState(bool Tls, bool Ir, bool CoverOpen, bool HasCover, bool Awake);
+// HasCover is null at rest when it has not been read since ncSender started.
+public record RapidChangeState(bool Tls, bool Ir, bool CoverOpen, bool? HasCover, bool Awake);
 /// <summary>RapidChangeATC Air settings, all kept on the device. Servo positions are pulse widths in microseconds.</summary>
 public record RapidChangeSettings(bool HasCover, int FrontOpenUs, int FrontCloseUs, int BackOpenUs, int BackCloseUs,
                                   int MoveMs, bool InvertTls, bool InvertIr, int FilterMs,
