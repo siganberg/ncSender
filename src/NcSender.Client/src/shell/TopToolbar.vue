@@ -106,6 +106,10 @@
                 <span :class="['pin-led', { 'pin-led--active': getPinState('Z') }]"></span>
               </div>
               <div class="pin-item">
+                <span class="pin-name">A Limit</span>
+                <span :class="['pin-led', { 'pin-led--active': getPinState('A') }]"></span>
+              </div>
+              <div class="pin-item">
                 <span class="pin-name">Probe</span>
                 <span :class="['pin-led', { 'pin-led--active': isProbeTriggered }]"></span>
               </div>

@@ -109,6 +109,8 @@ public record AccessoryActivateRequest(string? InstallationId);
 
 /// <summary>Use (false) or ignore (true) a wireless probe on the receiver's wired output.</summary>
 public record AccessoryProbeIgnoreRequest(bool Ignored);
+/// <summary>3D Wireless Probe contact type: normally closed (true) or normally open (false).</summary>
+public record AccessoryProbeContactRequest(bool NormallyClosed);
 public record AccessoryInputInvertRequest(int Input, bool Inverted);
 public record AccessoryInputPullUpRequest(int Input, bool PullUp);
 public record AccessoryInputsState(List<bool> Inverted, List<bool> Triggered, List<bool>? PullUp = null);

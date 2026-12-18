@@ -86,6 +86,12 @@ public class AccessoryInfo
     /// (the Wireless USB, or receiver firmware from before the setting).
     /// </summary>
     public bool? ProbeIgnored { get; set; }
+    /// <summary>
+    /// 3D Wireless Probe: true when the probe is set for a normally closed
+    /// contact (opening it triggers). Kept on the probe. Null when it does not
+    /// apply or the probe firmware predates the setting ($STATUS has no inv=).
+    /// </summary>
+    public bool? ProbeNormallyClosed { get; set; }
     /// <summary>Wireless Receiver wired inputs 1 and 2: inverted or not. Null when the receiver is not cabled or its firmware predates INV=.</summary>
     public List<bool>? InputInverted { get; set; }
     /// <summary>Wireless Receiver wired inputs 1 and 2: internal pull-up on or off, for sensors that only pull to ground. Null when the receiver is not cabled or its firmware predates PU=.</summary>

@@ -247,6 +247,23 @@
             <p v-if="probeError" class="msg msg--error">{{ probeError }}</p>
           </section>
 
+          <!-- 3D Wireless Probe: normally open or normally closed contact.
+               Kept on the probe; shown only when its firmware has the setting. -->
+          <section class="acc-card" v-if="selected.probeNormallyClosed != null">
+            <div class="acc-card-header">
+              <h3 class="acc-card-title">Probe contact</h3>
+            </div>
+            <div class="acc-toggle-row">
+              <span class="acc-toggle-label">Normally closed probe</span>
+              <ToggleSwitch :model-value="selected.probeNormallyClosed" :disabled="contactSaving || !selected.connected"
+                            @update:model-value="(v: boolean) => setProbeContact(selected!, v)" />
+            </div>
+            <p class="acc-note">
+              {{ selected.probeNormallyClosed ? 'Normally closed: touching opens the contact. Saved on the probe.' : 'Normally open: touching closes the contact. Turn this on if your probe opens the contact when touched.' }}
+            </p>
+            <p v-if="contactError" class="msg msg--error">{{ contactError }}</p>
+          </section>
+
           <!-- Wireless Receiver: its two wired inputs, ORed onto its output.
                Wireless I/O: its inputs, inverted here in ncSender (the board
                reports raw states and has no polarity setting). -->
@@ -478,6 +495,7 @@ interface Accessory {
   batteryState?: 'battery' | 'charging' | 'full' | 'usb' | null;
   batteryPercent?: number | null; batteryMv?: number | null; batteryLow?: boolean;
   probeIgnored?: boolean | null;
+  probeNormallyClosed?: boolean | null;
   inputInverted?: boolean[] | null;
   inputPullUp?: boolean[] | null;
 }
@@ -683,6 +701,32 @@ function batteryText(a: Accessory) {
 
 // Takes effect on the receiver at once; the row is updated in place so the
 // switch does not wait for the next poll.
+// 3D probe contact type, saved on the probe itself.
+const contactSaving = ref(false);
+const contactError = ref('');
+watch(selectedId, () => { contactError.value = ''; });
+async function setProbeContact(a: Accessory, normallyClosed: boolean) {
+  contactSaving.value = true;
+  contactError.value = '';
+  try {
+    const res = await fetch(`${baseUrl}/api/accessories/${a.id}/probe-contact`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ normallyClosed }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error(body?.error || body?.message || `HTTP ${res.status}`);
+    }
+    const row = accessories.value.find(x => x.id === a.id);
+    if (row) row.probeNormallyClosed = normallyClosed;
+  } catch (e: any) {
+    contactError.value = e?.message ?? String(e);
+  } finally {
+    contactSaving.value = false;
+  }
+}
+
 const probeSaving = ref(false);
 const probeError = ref('');
 watch(selectedId, () => { probeError.value = ''; });

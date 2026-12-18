@@ -52,6 +52,7 @@ namespace NcSender.Server.Infrastructure;
 [JsonSerializable(typeof(DongleSendRequest))]
 [JsonSerializable(typeof(AccessoryActivateRequest))]
 [JsonSerializable(typeof(AccessoryProbeIgnoreRequest))]
+[JsonSerializable(typeof(AccessoryProbeContactRequest))]
 [JsonSerializable(typeof(AccessoryInputInvertRequest))]
 [JsonSerializable(typeof(AccessoryInputPullUpRequest))]
 [JsonSerializable(typeof(AccessoryInputsState))]

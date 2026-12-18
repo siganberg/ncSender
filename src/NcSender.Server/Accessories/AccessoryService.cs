@@ -202,6 +202,8 @@ public sealed class AccessoryService
                     info.CurrentVersion = known.Version;
                     info.Licensed = def.LicenseProduct is null ? null : known.Licensed;
                     info.DeviceId = known.DeviceId;
+                    if (HasProbeContact(def.Id) && _lastContact.TryGetValue(def.PeerName, out var nc))
+                        info.ProbeNormallyClosed = nc;
                     ApplyBattery(info, peer);
                 }
                 else if (info.Connected)
@@ -219,6 +221,11 @@ public sealed class AccessoryService
                         _lastKnown[def.PeerName] = (info.CurrentVersion, lic.Licensed, lic.DeviceId);
                     ApplyBattery(info, peer);
                     info.CanPair = wired && CanPairByCable(def);
+                    if (HasProbeContact(def.Id))
+                    {
+                        info.ProbeNormallyClosed = await ReadProbeContactAsync(def.PeerName).ConfigureAwait(false);
+                        if (info.ProbeNormallyClosed is bool nc) _lastContact[def.PeerName] = nc;
+                    }
                     // On a cable alone no heartbeat arrives to carry the level.
                     if (info.BatteryState is null && wired && def.Battery)
                         await ApplyCabledBatteryAsync(info, def.PeerName).ConfigureAwait(false);
@@ -407,6 +414,57 @@ public sealed class AccessoryService
         if (now is null || now.Contains(token) != ignored)
             throw new InvalidOperationException($"The Wireless Receiver did not accept the change: {reply ?? "no answer"}");
         _logger.LogInformation("{Name} {State} on the Wireless Receiver output", def.Name, ignored ? "ignored" : "in use");
+    }
+
+    // Probes whose contact type (normally open / normally closed) is set on
+    // the probe itself.
+    // Same transmitter firmware on the 3D probe and the ncZeroAir plate.
+    public static bool HasProbeContact(string id) =>
+        id.Equals("nc3dair", StringComparison.OrdinalIgnoreCase) || id.Equals("nczeroair", StringComparison.OrdinalIgnoreCase);
+
+    // Last contact type read from each probe, for when it rests.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _lastContact =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The probe's contact type from "$STATUS ... inv=0|1". Null when it does
+    /// not answer, or its firmware predates the setting (no inv=). Never asks
+    /// with a bare "$INVERT": older firmware toggles on it.
+    /// </summary>
+    private async Task<bool?> ReadProbeContactAsync(string peerName)
+    {
+        try
+        {
+            var reply = await QueryPeerAsync(peerName, "$STATUS",
+                l => l.StartsWith("$STATUS ", StringComparison.Ordinal), VersionQueryTimeoutMs).ConfigureAwait(false);
+            var m = reply is null ? null : System.Text.RegularExpressions.Regex.Match(reply, @"\binv=([01])\b");
+            return m is { Success: true } ? m.Groups[1].Value == "1" : null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "No contact type from {Peer}", peerName);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Set the probe for a normally open or normally closed contact. Saved on
+    /// the probe; works by cable or radio. Refused on firmware without the
+    /// setting, so an older probe is never sent "$INVERT" (it would toggle).
+    /// </summary>
+    public async Task SetProbeContactAsync(AccessoryDefinition def, bool normallyClosed)
+    {
+        if (!HasProbeContact(def.Id) || def.PeerName is null)
+            throw new InvalidOperationException($"{def.Name} has no contact type setting");
+        if (await ReadProbeContactAsync(def.PeerName).ConfigureAwait(false) is null)
+            throw new InvalidOperationException($"{def.Name} is not answering, or its firmware is too old to change the contact type. Update it from Accessories.");
+        var reply = await QueryPeerAsync(def.PeerName, normallyClosed ? "$INVERT:1" : "$INVERT:0",
+            l => l.StartsWith("$INVERT:", StringComparison.Ordinal), 2000).ConfigureAwait(false);
+        var m = reply is null ? null : System.Text.RegularExpressions.Regex.Match(reply, @"^\$INVERT:([01])\b");
+        if (m is not { Success: true } || (m.Groups[1].Value == "1") != normallyClosed)
+            throw new InvalidOperationException($"{def.Name} did not accept the change: {reply ?? "no answer"}");
+        _lastContact[def.PeerName] = normallyClosed;
+        _logger.LogInformation("{Name} set to normally {State}", def.Name, normallyClosed ? "closed" : "open");
     }
 
     /// <summary>

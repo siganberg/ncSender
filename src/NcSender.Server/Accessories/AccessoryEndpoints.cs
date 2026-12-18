@@ -145,6 +145,25 @@ public static class AccessoryEndpoints
             return Results.Ok();
         });
 
+        // 3D Wireless Probe contact type: normally open or normally closed.
+        // Kept on the probe, not in ncSender.
+        app.MapPost("/api/accessories/{id}/probe-contact",
+            async (string id, AccessoryProbeContactRequest req, AccessoryService svc) =>
+        {
+            var def = AccessoryCatalog.ById(id);
+            if (def is null || !AccessoryService.HasProbeContact(def.Id))
+                return Results.NotFound(new ApiError($"Unknown 3D probe '{id}'"));
+            try
+            {
+                await svc.SetProbeContactAsync(def, req.NormallyClosed);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new ApiError(ex.Message));
+            }
+            return Results.Ok();
+        });
+
         app.MapGet("/api/accessories/{id}/inputs", async (string id, AccessoryService svc) =>
         {
             if (AccessoryService.HostInvertedInputs(id))
