@@ -1035,6 +1035,18 @@ public class PluginManager : IPluginManager
         {
             var settings = GetSettings(pluginId);
 
+            // A tool changer still being set up (e.g. a wizard drilling its
+            // locator pins before the magazine and tool setter are mounted)
+            // says so with "toolChangerReady": false. It then claims no tool
+            // settings, and gives back the ones it holds, so no $TLS runs at
+            // a tool setter that is not there. Missing or true: as before.
+            if (settings.TryGetValue("toolChangerReady", out var ready) && ready.ValueKind == JsonValueKind.False)
+            {
+                _logger.LogInformation("Plugin {PluginId} reports its tool changer is not ready, not claiming tool settings", pluginId);
+                SyncToolSettingsOnDisable(pluginId);
+                return;
+            }
+
             // Only sync if this plugin has tool-changer settings.
             // Field aliases across shipped plugins:
             //   ManualToolChange  → numberOfTools

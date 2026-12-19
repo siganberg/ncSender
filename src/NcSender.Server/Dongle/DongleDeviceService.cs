@@ -28,6 +28,8 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
         public bool WasConnected;
         public long LastBroadcastTicks;
         public string? LastState;       // the payload's state=<…> token, if it has one
+        public long LastFrameSeq;       // order stamp of the last state frame ("0:S:12:R"), 0 = never
+        public long WakeSentSeq;        // order stamp of the last "wake" sent to it, 0 = never
         public readonly BatteryReading Battery = new();
     }
 
@@ -44,6 +46,8 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
     private const string SelfDeviceName = "wireless-usb";
 
     private Func<string, Task>? _sender;
+    // Orders a "wake" against the frames around it (clock ticks can tie).
+    private long _orderSeq;
     private bool _enumerated;
 
     // Names reported by the enumeration currently in flight. Reconciling against
@@ -203,6 +207,13 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             // DONGLE_WAIT (a sensor check) until the next status, up to 2 s.
             // "$SLEEP" is state too: the device is resting and its last frame no longer holds.
             if (!payload.StartsWith('$') || payload == SleepLine) st.LastMessage = payload;
+            // A rest poll, or "$WAKE:<word>" (said once after every boot), is the
+            // device at rest just as "$SLEEP" is. Without this a lost "$SLEEP",
+            // or a reboot (a firmware update), left the last awake frame standing
+            // and a wait for awake=1 passed at once with the board asleep.
+            else if (payload.StartsWith("$POLL", StringComparison.Ordinal) || payload.StartsWith("$WAKE:", StringComparison.Ordinal))
+                st.LastMessage = SleepLine;
+            if (FrameBits(payload) is not null) st.LastFrameSeq = Interlocked.Increment(ref _orderSeq);
             if (justConnected) st.Battery.Clear();
             st.Battery.Observe(payload, now);
             st.WasConnected = true;
@@ -414,6 +425,8 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             _ = NcSender.Server.Infrastructure.BlockedNotice.ShowDrawbarBlockedAsync(_broadcaster, payload, $"{name} output {DrawbarIndex(payload) + 1}");
             return Task.CompletedTask;
         }
+        if (IsWake(payload) && _devices.TryGetValue(name, out var woken))
+            lock (woken) woken.WakeSentSeq = Interlocked.Increment(ref _orderSeq);
         if (_wiredSenders.TryGetValue(name, out var wired)) return wired(payload);
         var sender = _sender;
         if (sender is null) return Task.CompletedTask;
@@ -421,6 +434,20 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
         if (output.Success)
             return SendConfirmedAsync(sender, name, payload, OutputKey(name, output.Groups[1].Value, output.Groups[2].Value), output.Groups[3].Value);
         return sender($"@{name} {payload}");
+    }
+
+    private static bool IsWake(string payload)
+    {
+        var p = payload.Trim();
+        return p.Equals("wake", StringComparison.OrdinalIgnoreCase) || p.StartsWith("wake:", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // A "wake" was sent and no state frame has come back since: what the
+    // device said before the wake does not count as awake.
+    private bool AwaitingWake(string name)
+    {
+        if (!_devices.TryGetValue(name, out var st)) return false;
+        lock (st) return st.WakeSentSeq > st.LastFrameSeq;
     }
 
     internal bool IsRefusedDrawbarRelease(string name, string payload)
@@ -560,7 +587,8 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             // Devices only report between moves (the move itself blocks their
             // loop), so the latest position is where they are or were told to
             // stop — never a mid-move reading that would end the wait early.
-            if (AtTarget(device.LastMessage)) return DongleWaitResult.AlreadyThere;
+            if (AtTarget(device.LastMessage) && !(field == "awake" && target == 1 && AwaitingWake(name)))
+                return DongleWaitResult.AlreadyThere;
 
             using var reg = ct.Register(() => tcs.TrySetCanceled(ct));
             var done = await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs, CancellationToken.None)).ConfigureAwait(false);

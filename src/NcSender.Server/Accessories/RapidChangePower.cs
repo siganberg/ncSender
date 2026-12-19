@@ -116,7 +116,8 @@ public sealed class RapidChangePower : BackgroundService
     /// is still needed, not minutes later.
     /// </summary>
     internal static bool SaysResting(string payload) =>
-        payload == DongleDeviceService.SleepLine || payload.StartsWith("$POLL", StringComparison.Ordinal);
+        payload == DongleDeviceService.SleepLine || payload.StartsWith("$POLL", StringComparison.Ordinal)
+        || payload.StartsWith("$WAKE:", StringComparison.Ordinal);   // said once after a boot
 
     private void OnDeviceMessage(string name, string payload)
     {
