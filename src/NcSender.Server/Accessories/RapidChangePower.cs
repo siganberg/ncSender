@@ -28,6 +28,8 @@ namespace NcSender.Server.Accessories;
 public sealed class RapidChangePower : BackgroundService
 {
     /// <summary>Sent at the head of a tool change: wake, then hold until it reports awake.</summary>
+    /// <summary>Sent ahead of the wake: the spindle does not run while the change waits for the board.</summary>
+    public const string SpindleStopLine = "M5";
     public const string WakeLine = "(DONGLE:" + NcRapidChange.Id + ":wake)";
     public const string WakeWaitLine = "(DONGLE_WAIT:" + NcRapidChange.Id + ":awake=1:0:5)";
 
@@ -72,7 +74,7 @@ public sealed class RapidChangePower : BackgroundService
         try
         {
             var reply = await Accessories.QueryPeerAsync(NcRapidChange.Id, "wake",
-                NcRapidChange.IsAwakeFrame, WakeTimeoutMs).ConfigureAwait(false);
+                NcRapidChange.IsWakeAnswer, WakeTimeoutMs).ConfigureAwait(false);
             if (reply is null)
             {
                 _logger.LogWarning("The RapidChangeATC Air did not answer \"wake\"");
@@ -162,7 +164,7 @@ public sealed class RapidChangePower : BackgroundService
         try
         {
             var reply = await Accessories.QueryPeerAsync(NcRapidChange.Id, $"wake:{ManualIdleSec}",
-                NcRapidChange.IsAwakeFrame, WakeTimeoutMs).ConfigureAwait(false);
+                NcRapidChange.IsWakeAnswer, WakeTimeoutMs).ConfigureAwait(false);
             if (reply is null) return false;
             _awake = true;
             _manual = true;

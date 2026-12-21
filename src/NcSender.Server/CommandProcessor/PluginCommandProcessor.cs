@@ -243,8 +243,12 @@ public class PluginCommandProcessor : ICommandProcessor
             // sensor unpowered. Wake it and hold here until it says it is
             // awake; if it never does, the wait turns into the operator pause
             // (Continue / Abort), the same as a dust boot that did not move.
+            // The spindle is stopped first: the wait can last seconds, and a
+            // board that does not wake holds the machine in the pause, where a
+            // job's spindle would otherwise keep running over the work.
             if (RapidChangeInUse?.Invoke() == true)
             {
+                finalCommands.Add(new ProcessedCommand { Command = NcSender.Server.Accessories.RapidChangePower.SpindleStopLine });
                 finalCommands.Add(new ProcessedCommand { Command = NcSender.Server.Accessories.RapidChangePower.WakeLine });
                 finalCommands.Add(new ProcessedCommand { Command = NcSender.Server.Accessories.RapidChangePower.WakeWaitLine });
             }

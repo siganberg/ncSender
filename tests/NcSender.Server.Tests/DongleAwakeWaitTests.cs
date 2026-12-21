@@ -43,6 +43,40 @@ public class DongleAwakeWaitTests
         Assert.Equal(DongleWaitResult.Arrived, await wait);
     }
 
+    // On .117 a heartbeat sent just before the wake arrived passed the wait in
+    // 1 ms, and the spindle moved while the cover was still opening.
+    [Fact]
+    public async Task A_heartbeat_after_a_wake_does_not_count()
+    {
+        var svc = NewService();
+        svc.OnDongleLine("@ncrapidchange 0:S:640:R");
+        await svc.SendAsync("ncrapidchange", "wake");
+        var wait = svc.WaitForValueAsync("ncrapidchange", "awake", 1, 0, 2000);
+        svc.OnDongleLine("@ncrapidchange 0:H:277:BC3966:R");
+        await Task.Delay(50);
+        Assert.False(wait.IsCompleted);
+        svc.OnDongleLine("@ncrapidchange 0:S:641:R");
+        Assert.Equal(DongleWaitResult.Arrived, await wait);
+    }
+
+    [Fact]
+    public async Task A_heartbeat_before_the_wait_starts_does_not_count()
+    {
+        var svc = NewService();
+        svc.OnDongleLine("@ncrapidchange 0:S:640:R");
+        await svc.SendAsync("ncrapidchange", "wake");
+        svc.OnDongleLine("@ncrapidchange 0:H:277:BC3966:R");
+        Assert.NotEqual(DongleWaitResult.AlreadyThere, await svc.WaitForValueAsync("ncrapidchange", "awake", 1, 0, 50));
+    }
+
+    [Fact]
+    public async Task A_heartbeat_with_no_wake_pending_is_awake()
+    {
+        var svc = NewService();
+        svc.OnDongleLine("@ncrapidchange 0:H:277:BC3966:R");
+        Assert.Equal(DongleWaitResult.AlreadyThere, await svc.WaitForValueAsync("ncrapidchange", "awake", 1, 0, 50));
+    }
+
     [Fact]
     public async Task A_frame_after_the_wake_is_already_there()
     {

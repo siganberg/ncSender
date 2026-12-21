@@ -689,7 +689,7 @@ public sealed class AccessoryService
         // The RapidChangeATC Air takes its licence over the radio only while
         // awake: wake it first (it rests again by itself).
         if (def.Id == NcRapidChange.Id && !IsCabled(def.PeerName)
-            && await QueryPeerAsync(def.PeerName, $"wake:{RapidChangePower.ManualIdleSec}", NcRapidChange.IsAwakeFrame,
+            && await QueryPeerAsync(def.PeerName, $"wake:{RapidChangePower.ManualIdleSec}", NcRapidChange.IsWakeAnswer,
                                     RapidChangePower.WakeTimeoutMs).ConfigureAwait(false) is null)
             throw new InvalidOperationException($"{def.Name} did not wake up. Press its button, or connect it by USB, then try again.");
 

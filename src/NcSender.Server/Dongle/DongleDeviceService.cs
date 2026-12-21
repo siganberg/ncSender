@@ -213,7 +213,9 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             // and a wait for awake=1 passed at once with the board asleep.
             else if (payload.StartsWith("$POLL", StringComparison.Ordinal) || payload.StartsWith("$WAKE:", StringComparison.Ordinal))
                 st.LastMessage = SleepLine;
-            if (FrameBits(payload) is not null) st.LastFrameSeq = Interlocked.Increment(ref _orderSeq);
+            // A heartbeat does not answer a "wake": one already on its way when
+            // the wake is sent lands just after it, see AwaitingWake.
+            if (FrameBits(payload) is not null && !IsHeartbeat(payload)) st.LastFrameSeq = Interlocked.Increment(ref _orderSeq);
             if (justConnected) st.Battery.Clear();
             st.Battery.Observe(payload, now);
             st.WasConnected = true;
@@ -297,6 +299,15 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             if (!char.IsAsciiDigit(payload[i])) return null;
         return char.IsAsciiLetterUpper(payload[colon + 1]) && payload[colon + 2] == ':' ? payload[..colon] : null;
     }
+
+    /// <summary>
+    /// A heartbeat frame ("0:H:277:BC3966:R"): what an awake device sends by
+    /// itself every few seconds. It shows the device is awake, but not that it
+    /// has acted on a "wake" just sent: that one is answered with a state frame
+    /// ("0:S:12:R"), which a RapidChangeATC Air sends once its cover is open.
+    /// </summary>
+    public static bool IsHeartbeat(string payload) =>
+        FrameBits(payload) is { } bits && payload[bits.Length + 1] == 'H';
 
     // The value of a "state=<…>" token in a status payload, or null.
     public static string? StateToken(string payload)
@@ -443,7 +454,9 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
     }
 
     // A "wake" was sent and no state frame has come back since: what the
-    // device said before the wake does not count as awake.
+    // device said before the wake does not count as awake, and neither does a
+    // heartbeat after it (sent before the wake arrived, or while the cover is
+    // still opening).
     private bool AwaitingWake(string name)
     {
         if (!_devices.TryGetValue(name, out var st)) return false;
@@ -570,10 +583,12 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
         bool AtTarget(string? line) =>
             TryReadField(line, field, out var v) && Math.Abs(v - target) <= tolerance;
 
+        var wakeWait = field == "awake" && target == 1;
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnMessage(string from, string line)
         {
-            if (string.Equals(from, name, StringComparison.OrdinalIgnoreCase) && AtTarget(line))
+            if (string.Equals(from, name, StringComparison.OrdinalIgnoreCase) && AtTarget(line)
+                && !(wakeWait && IsHeartbeat(line) && AwaitingWake(name)))
                 tcs.TrySetResult(true);
         }
 
@@ -587,7 +602,7 @@ public sealed class DongleDeviceService : IDongleDeviceService, IDisposable
             // Devices only report between moves (the move itself blocks their
             // loop), so the latest position is where they are or were told to
             // stop — never a mid-move reading that would end the wait early.
-            if (AtTarget(device.LastMessage) && !(field == "awake" && target == 1 && AwaitingWake(name)))
+            if (AtTarget(device.LastMessage) && !(wakeWait && AwaitingWake(name)))
                 return DongleWaitResult.AlreadyThere;
 
             using var reg = ct.Register(() => tcs.TrySetCanceled(ct));

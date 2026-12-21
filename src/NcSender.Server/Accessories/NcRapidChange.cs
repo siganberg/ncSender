@@ -96,6 +96,18 @@ public static class NcRapidChange
         return NcSender.Server.Dongle.DongleDeviceService.FrameBits(payload) is not null;
     }
 
+    /// <summary>
+    /// The answer to "wake": a state frame that is not a heartbeat. The board
+    /// sends it at once when its cover is open, and after the move when it had
+    /// to open it; a heartbeat already on its way would pass too early.
+    /// </summary>
+    internal static bool IsWakeAnswer(string line)
+    {
+        const string tag = "@" + Id + " ";
+        var payload = line.StartsWith(tag, StringComparison.OrdinalIgnoreCase) ? line[tag.Length..] : line;
+        return IsAwakeFrame(payload) && !NcSender.Server.Dongle.DongleDeviceService.IsHeartbeat(payload);
+    }
+
     // frame: "2:S:41:R" (bit0 = tool setter, bit1 = IR beam) or "$SLEEP"; cover: "$COVER:1 open".
     internal static RapidChangeState ParseState(string frame, string cover)
     {
