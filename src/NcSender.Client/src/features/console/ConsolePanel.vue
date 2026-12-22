@@ -53,17 +53,19 @@
     <!-- Terminal Tab -->
     <div v-if="activeTab === 'terminal'" class="tab-content">
       <div class="console-output" role="log" aria-live="polite" ref="consoleOutput">
-        <button @click="copyAllTerminalContent" class="terminal-copy-button" :disabled="terminalLines.length === 0" title="Copy all terminal content">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-            <path d="M4 1.5H3a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3.5a2 2 0 0 0-2-2h-1v1h1a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h1v-1z"/>
-            <path d="M9.5 1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5h3zm-3-1A1.5 1.5 0 0 0 5 1.5v1A1.5 1.5 0 0 0 6.5 4h3A1.5 1.5 0 0 0 11 2.5v-1A1.5 1.5 0 0 0 9.5 0h-3z"/>
-          </svg>
-        </button>
-        <button class="terminal-detach-button" @click="showTerminalModal = true" title="Open in larger view">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-            <path d="M1.5 1a.5.5 0 0 0-.5.5v4a.5.5 0 0 1-1 0v-4A1.5 1.5 0 0 1 1.5 0h4a.5.5 0 0 1 0 1h-4zM10 .5a.5.5 0 0 1 .5-.5h4A1.5 1.5 0 0 1 16 1.5v4a.5.5 0 0 1-1 0v-4a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 1-.5-.5zM.5 10a.5.5 0 0 1 .5.5v4a.5.5 0 0 0 .5.5h4a.5.5 0 0 1 0 1h-4A1.5 1.5 0 0 1 0 14.5v-4a.5.5 0 0 1 .5-.5zm15 0a.5.5 0 0 1 .5.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a.5.5 0 0 1 0-1h4a.5.5 0 0 0 .5-.5v-4a.5.5 0 0 1 .5-.5z"/>
-          </svg>
-        </button>
+        <div class="panel-tools">
+          <button class="panel-tool" @click="showTerminalModal = true" title="Open in larger view">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+            </svg>
+          </button>
+          <button class="panel-tool" @click="copyAllTerminalContent" :disabled="terminalLines.length === 0" title="Copy all terminal content">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2"/>
+              <path d="M5 15V6a2 2 0 0 1 2-2h9"/>
+            </svg>
+          </button>
+        </div>
         <div v-if="terminalLines.length === 0" class="empty-state">
           All clear – give me a command!
         </div>
@@ -227,11 +229,20 @@
         </div>
 
         <div class="gcode-content" ref="gcodeOutput">
-          <button class="gcode-detach-button" @click="showGcodeModal = true" title="Open in larger view">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-              <path d="M1.5 1a.5.5 0 0 0-.5.5v4a.5.5 0 0 1-1 0v-4A1.5 1.5 0 0 1 1.5 0h4a.5.5 0 0 1 0 1h-4zM10 .5a.5.5 0 0 1 .5-.5h4A1.5 1.5 0 0 1 16 1.5v4a.5.5 0 0 1-1 0v-4a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 1-.5-.5zM.5 10a.5.5 0 0 1 .5.5v4a.5.5 0 0 0 .5.5h4a.5.5 0 0 1 0 1h-4A1.5 1.5 0 0 1 0 14.5v-4a.5.5 0 0 1 .5-.5zm15 0a.5.5 0 0 1 .5.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a.5.5 0 0 1 0-1h4a.5.5 0 0 0 .5-.5v-4a.5.5 0 0 1 .5-.5z"/>
-            </svg>
-          </button>
+          <div class="panel-tools">
+            <button v-if="isProgramRunning" class="panel-tool" @click="showGcodeModal = true" title="Open in larger view">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+              </svg>
+            </button>
+            <button v-else class="panel-tool panel-tool--edit" @click="showGcodeModal = true" title="Edit">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"/>
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>
+              </svg>
+              <span>Edit</span>
+            </button>
+          </div>
           <CodeEditor
             :value="viewableGcode"
             language="gcode"
@@ -370,7 +381,9 @@
             />
             <div class="editor-actions">
               <button @click="hasUnsavedChanges ? discardChanges() : closeGcodeModal()" class="cancel-button">{{ hasUnsavedChanges ? 'Discard' : 'Close' }}</button>
-              <button @click="commitEdit" class="commit-button" :disabled="!hasUnsavedChanges">Commit Changes</button>
+              <button @click="saveEdit" class="commit-button" :disabled="!hasUnsavedChanges">{{ 'Save' }}</button>
+              <button @click="openSaveAs" class="cancel-button">{{ 'Save As' }}</button>
+              <span v-if="saveError" class="editor-actions__error" role="alert">{{ saveError }}</span>
             </div>
           </div>
         </div>
@@ -546,6 +559,21 @@
         @confirm="handleDiscardConfirm"
         @cancel="handleDiscardCancel"
       />
+    </Dialog>
+
+    <!-- Save As: a new name for the edited program, in the same folder -->
+    <Dialog v-if="showSaveAs" @close="showSaveAs = false" :show-header="false" size="small" :z-index="10002">
+      <form class="save-as" @submit.prevent="confirmSaveAs">
+        <h3 class="save-as__title">{{ 'Save As' }}</h3>
+        <label class="save-as__label" for="save-as-name">{{ 'File name' }}</label>
+        <input id="save-as-name" v-model="saveAsName" class="save-as__input" type="text" autocomplete="off" spellcheck="false">
+        <p v-if="saveAsFolder" class="save-as__note">{{ `Saved in the folder ${saveAsFolder}.` }}</p>
+        <p v-if="saveAsProblem" class="save-as__error" role="alert">{{ saveAsProblem }}</p>
+        <div class="save-as__actions">
+          <button type="button" class="cancel-button" @click="showSaveAs = false">{{ 'Cancel' }}</button>
+          <button type="submit" class="commit-button" :disabled="!!saveAsProblem || savingAs">{{ 'Save' }}</button>
+        </div>
+      </form>
     </Dialog>
 
     <!-- Start From Line with Pending Changes Dialog -->
@@ -2360,13 +2388,15 @@ function handleEditorStartFromLine(lineNumber: number) {
 async function handleStartFromLineSaveFirst() {
   showStartFromLineConfirm.value = false;
   try {
-    await commitEdit();
-    showGcodeModal.value = false;
-    if (pendingStartFromLineNumber.value) {
-      store.requestStartFromLine(pendingStartFromLineNumber.value);
+    // A failed save keeps the editor open with its error; nothing starts.
+    if (await saveEdit()) {
+      showGcodeModal.value = false;
+      if (pendingStartFromLineNumber.value) {
+        store.requestStartFromLine(pendingStartFromLineNumber.value);
+      }
     }
   } catch {
-    // Error already handled in commitEdit
+    // saveEdit reports its own failure
   }
   pendingStartFromLineNumber.value = null;
 }
@@ -2393,18 +2423,81 @@ function handleStartFromLineCancel() {
   pendingStartFromLineNumber.value = null;
 }
 
-async function commitEdit() {
+// Where the loaded program lives in the library, folders included. The job's
+// own name is the file name alone: saving under it put a file from a folder at
+// the top level as a new copy and left the one in the folder unchanged.
+const loadedPath = computed(() => {
+  const job = store.jobLoaded.value as { sourceFile?: string | null; isTemporary?: boolean } | null;
+  return (!job?.isTemporary && job?.sourceFile) || store.gcodeFilename.value || 'modified.gcode';
+});
+const saveError = ref('');
+
+async function saveTo(path: string): Promise<boolean> {
+  saveError.value = '';
   try {
-    const filename = store.gcodeFilename.value || 'modified.gcode';
-
-    // Save file content directly at its path (supports nested folders)
-    await api.saveGCodeFile(filename, editableGcode.value);
-    await api.loadGCodeFile(filename);
-
+    await api.saveGCodeFile(path, editableGcode.value);
+    await api.loadGCodeFile(path);
     hasUnsavedChanges.value = false;
+    return true;
   } catch (error) {
     console.error('Failed to save G-code changes:', error);
-    alert('Failed to save G-code changes. Please try again.');
+    saveError.value = 'Failed to save G-code changes. Please try again.';
+    return false;
+  }
+}
+
+// Save: over the file the program was loaded from.
+const saveEdit = () => saveTo(loadedPath.value);
+
+// Save As: a new file beside it.
+const showSaveAs = ref(false);
+const saveAsName = ref('');
+const savingAs = ref(false);
+const libraryPaths = ref<Set<string>>(new Set());
+const saveAsFolder = computed(() => {
+  const at = loadedPath.value.lastIndexOf('/');
+  return at > 0 ? loadedPath.value.slice(0, at) : '';
+});
+// The typed name with the program's extension when none was given.
+const saveAsPath = computed(() => {
+  let name = saveAsName.value.trim();
+  if (!name) return '';
+  if (!/\.[A-Za-z0-9]+$/.test(name)) name += loadedPath.value.match(/\.[A-Za-z0-9]+$/)?.[0] ?? '.nc';
+  return saveAsFolder.value ? `${saveAsFolder.value}/${name}` : name;
+});
+const saveAsProblem = computed(() => {
+  if (!saveAsName.value.trim()) return ' ';
+  if (/[\\/]/.test(saveAsName.value)) return 'A file name can\'t contain / or \\.';
+  if (libraryPaths.value.has(saveAsPath.value.toLowerCase())) return 'A file with this name already exists. Choose another name.';
+  return '';
+});
+
+async function openSaveAs() {
+  saveError.value = '';
+  saveAsName.value = loadedPath.value.slice(loadedPath.value.lastIndexOf('/') + 1);
+  showSaveAs.value = true;
+  // Names already taken, so a Save As never replaces another program.
+  const paths = new Set<string>();
+  const walk = (nodes: any[]) => {
+    for (const n of nodes ?? []) {
+      if (n.type === 'file') paths.add(String(n.path).toLowerCase());
+      else walk(n.children);
+    }
+  };
+  try {
+    walk((await api.listGCodeFiles())?.tree);
+  } catch { /* the save itself still reports a failure */ }
+  libraryPaths.value = paths;
+}
+
+async function confirmSaveAs() {
+  if (saveAsProblem.value || savingAs.value) return;
+  savingAs.value = true;
+  try {
+    await saveTo(saveAsPath.value);
+    showSaveAs.value = false;   // a failure shows beside the editor's buttons
+  } finally {
+    savingAs.value = false;
   }
 }
 </script>
@@ -2550,75 +2643,66 @@ h2 {
   transform: translateX(20px);
 }
 
-/* Terminal Copy Button */
-.terminal-copy-button {
+/* Floating tools at the top right of the terminal and G-code panes.
+   No backdrop-filter: on a Pi 5 a blurred button that is always on screen
+   cost ~22 ms of every frame the visualizer drew. The fill is opaque. */
+.panel-tools {
   position: absolute;
   top: 8px;
   right: 25px;
   z-index: 10;
-  padding: 10px;
-  background: var(--color-surface-muted);
+  display: flex;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-small);
-  color: var(--color-text-primary);
-  cursor: pointer;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+
+.panel-tool {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
-  opacity: 0.7;
-  backdrop-filter: blur(4px);
+  gap: 6px;
+  min-width: 36px;
+  height: 34px;
+  padding: 0 10px;
+  background: transparent;
+  border: none;
+  color: var(--color-text-secondary);
+  /* the panes are monospace; the tools are not */
+  font-family: var(--font-family-base, Inter, system-ui, sans-serif);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.terminal-copy-button:hover:not(:disabled) {
-  background: var(--color-surface);
-  border-color: var(--color-accent);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-elevated);
-  opacity: 1;
+.panel-tool + .panel-tool {
+  border-left: 1px solid var(--color-border);
 }
 
-.terminal-copy-button:disabled {
-  opacity: 0.3;
+.panel-tool:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+  color: var(--color-accent);
+}
+
+.panel-tool:disabled {
+  opacity: 0.35;
   cursor: not-allowed;
 }
 
-.terminal-copy-button svg {
-  width: 18px;
-  height: 18px;
+.panel-tool svg {
+  width: 16px;
+  height: 16px;
 }
 
-/* Terminal Detach Button */
-.terminal-detach-button {
-  position: absolute;
-  top: 8px;
-  right: 70px;
-  z-index: 10;
-  padding: 10px;
-  background: var(--color-surface-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-small);
+.panel-tool--edit {
   color: var(--color-text-primary);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-  opacity: 0.7;
-  backdrop-filter: blur(4px);
 }
 
-.terminal-detach-button:hover {
-  background: var(--color-surface);
-  border-color: var(--color-accent);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-elevated);
-  opacity: 1;
-}
-
-.terminal-detach-button svg {
-  width: 18px;
-  height: 18px;
+.panel-tool--edit svg {
+  color: var(--color-accent);
 }
 
 .console-output {
@@ -3185,38 +3269,6 @@ h2 {
 }
 
 /* G-Code Detach Button */
-.gcode-detach-button {
-  position: absolute;
-  top: 8px;
-  right: 25px;
-  z-index: 10;
-  padding: 10px;
-  background: var(--color-surface-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-small);
-  color: var(--color-text-primary);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-  opacity: 0.7;
-  backdrop-filter: blur(4px);
-}
-
-.gcode-detach-button:hover {
-  background: var(--color-surface);
-  border-color: var(--color-accent);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-elevated);
-  opacity: 1;
-}
-
-.gcode-detach-button svg {
-  width: 18px;
-  height: 18px;
-}
-
 /* Modal Overlay */
 .modal-overlay {
   position: fixed;
@@ -3738,11 +3790,14 @@ body.theme-light .monaco-editor-container :deep(.monaco-selected-gcode-glyph) {
 }
 
 .cancel-button, .commit-button {
-  padding: 10px 20px;
-  border: none;
-  border-radius: var(--radius-small);
-  font-size: 0.9rem;
-  font-weight: 500;
+  height: 44px;
+  min-width: 110px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -3771,6 +3826,26 @@ body.theme-light .monaco-editor-container :deep(.monaco-selected-gcode-glyph) {
   cursor: not-allowed;
   transform: none;
 }
+
+.editor-actions__error { align-self: center; font-size: 0.9rem; color: var(--color-danger, #ff6b6b); }
+
+.save-as { display: flex; flex-direction: column; gap: 12px; padding: 26px; min-width: 420px; }
+.save-as__title { margin: 0 0 4px; font-size: 1.25rem; font-weight: 700; color: var(--color-text-primary); }
+.save-as__label { font-size: 0.9rem; color: var(--color-text-secondary); }
+.save-as__input {
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface-muted);
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  font-family: inherit;
+}
+.save-as__note { margin: 0; font-size: 0.85rem; color: var(--color-text-secondary); }
+.save-as__error { margin: 0; min-height: 1.2em; font-size: 0.9rem; color: var(--color-danger, #ff6b6b); }
+.save-as__actions { display: flex; justify-content: flex-end; gap: 12px; padding-top: 8px; }
 
 .line-content :deep(mark) {
   background: yellow;
