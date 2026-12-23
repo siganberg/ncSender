@@ -40,4 +40,13 @@ public class AutoZeroTouchPlateSizeTests
         Assert.NotEmpty(errors);
         Assert.Empty(code);
     }
+
+    [Fact]
+    public void BitWiderThanThePocket_IsRefused()
+    {
+        var opts = Opts("XY");
+        opts["selectedBitDiameter"] = JsonSerializer.SerializeToElement("3175");
+        var (_, errors) = ProbeCommandGenerator.GenerateCommands(opts);
+        Assert.Contains(errors, e => e.Contains("does not fit"));
+    }
 }

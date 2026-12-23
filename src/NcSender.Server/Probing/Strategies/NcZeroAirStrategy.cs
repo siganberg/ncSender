@@ -96,16 +96,19 @@ public static class NcZeroAirStrategy
     {
         var a = axis.ToUpperInvariant();
         var register = a == "X" ? "#5061" : "#5062";
+        var position = a == "X" ? "#5420" : "#5421";
         var radius = HoleDiameter / 2;
 
         return
         [
+            $"#<{a}0> = {position}",
             $"G38.2 {a}{F(radius + 1)} F{F(SeekFeed)}",
             $"G0 {a}{F(-Bounce)}",
             $"G38.2 {a}{F(Bounce + 1)} F{F(TouchFeed)}",
             WaitCommand,
             $"#<{a}1> = {register}",
-            $"G0 {a}{F(-Bounce)}",
+            // Back to where it started at rapid: that stretch is known to be clear.
+            $"G0 {a}[#<{a}0>-{position}]",
             $"G38.2 {a}{F(-(HoleDiameter + 1))} F{F(SeekFeed)}",
             $"G0 {a}{F(Bounce)}",
             $"G38.2 {a}{F(-(Bounce + 1))} F{F(TouchFeed)}",
@@ -160,7 +163,7 @@ public static class NcZeroAirStrategy
     public static List<string> GetHoleXYZProbeRoutine(string selectedCorner)
     {
         var (x, y) = CornerSigns(selectedCorner);
-        var code = Header($"Probe XYZ - {selectedCorner}, AutoZeroAir hole");
+        var code = Header($"Probe ZXY - {selectedCorner}, AutoZeroAir hole");
 
         code.Add($"G38.2 Z-{F(HoleDepth + 25)} F200");
         code.Add($"G0 Z{F(ZBounce)}");

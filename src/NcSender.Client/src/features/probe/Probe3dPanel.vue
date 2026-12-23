@@ -55,7 +55,7 @@
             :aria-pressed="axis === a"
             :disabled="isProbing"
             @click="emit('update:axis', a)"
-          >{{ a }}</button>
+          >{{ probeAxisLabel(a) }}</button>
         </div>
       </div>
 
@@ -104,6 +104,7 @@
 </template>
 
 <script setup lang="ts">
+import { probeAxisLabel } from './axis-label';
 import { computed, ref, watch } from 'vue';
 import Probe3dFigure from './Probe3dFigure.vue';
 import { buildProbe3dRoutine, isProbe3dAxis, type P3dAxis } from './probe3d-routine';

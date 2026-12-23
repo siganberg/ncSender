@@ -214,7 +214,6 @@ public class GrblTranslatorTests
     [InlineData("G10 L1 P1 Z5")]
     [InlineData("G65 P9")]
     [InlineData("G59.1")]
-    [InlineData("G0 X#5420")]
     [InlineData("G0 X[#<not_set>]")]
     [InlineData("#<_metric> = 1")]
     [InlineData("G0 X[1/0]")]
@@ -494,6 +493,20 @@ public class GrblTranslatorTests
 
         _t.ObserveData("ok");
         Assert.Equal(TranslationKind.Sync, _t.Translate("#1 = #<_probe_state>").Kind);
+    }
+
+    [Fact]
+    public void CurrentPosition_IsReadOnceTheMachineHasStopped()
+    {
+        _state.MPos = "12.000,5.000,-3.000";
+        _state.Status = "Run";
+        _t.ObserveData("<Run|MPos:12,5,-3|FS:0,0>");
+        Assert.Equal("?", _t.Translate("#1 = #5420").SyncCommand);
+
+        _state.Status = "Idle";
+        _t.ObserveData("<Idle|MPos:12,5,-3|FS:0,0>");
+        Assert.Empty(Writes(Run("#1 = #5420")));
+        Assert.Equal("G0 X12", Single("G0 X#1"));
     }
 
     [Fact]

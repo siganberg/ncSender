@@ -662,6 +662,7 @@
         </div>
 
         <footer class="probe-main__footer">
+          <span v-if="startError" class="probe-main__error" role="alert">{{ startError }}</span>
           <button @click="handleStartProbe" class="probe-dialog__btn probe-dialog__btn--primary" :disabled="isPrimaryActionDisabled">{{ primaryButtonLabel }}</button>
         </footer>
       </section>
@@ -897,6 +898,8 @@ const formatCoord = (mm: number) => (isImperial.value ? mmToInches(mm).toFixed(4
 
 /** The hole or part size the last Center probe measured (mm), for the axis it ran. */
 const measuredSize = ref<{ axis: string; x: number | null; y: number | null } | null>(null);
+// Why the server refused to start or stopped the probe; shown beside Start.
+const startError = ref('');
 
 
 // AutoZero Touch probe state
@@ -1938,6 +1941,7 @@ const handleStartProbe = async () => {
     };
 
     console.log('[Probe] Starting probe operation:', options);
+    startError.value = '';
     measuredSize.value = null;
     const result = await startProbeOperation(options);
     console.log('[Probe] Probe operation started:', result);
@@ -1946,6 +1950,7 @@ const handleStartProbe = async () => {
     }
   } catch (error) {
     console.error('[Probe] Error starting probe:', error);
+    startError.value = error instanceof Error ? error.message : String(error);
   }
 };
 </script>
@@ -2349,6 +2354,14 @@ const handleStartProbe = async () => {
   justify-content: flex-end;
   padding: 12px 20px;
   border-top: 1px solid var(--color-border);
+}
+
+.probe-main__error {
+  flex: 1;
+  align-self: center;
+  margin-right: 12px;
+  font-size: 0.9rem;
+  color: var(--color-danger, #ff6b6b);
 }
 
 .probe-coming-soon {

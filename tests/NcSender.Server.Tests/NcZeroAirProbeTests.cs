@@ -86,4 +86,18 @@ public class NcZeroAirProbeTests
         Assert.Contains("G10 L20 X-13", xyz);
         Assert.Contains("G10 L20 Y-13", xyz);
     }
+
+    [Fact]
+    public void Hole_GoesBackToItsStartAtRapid_BeforeSeekingTheFarWall()
+    {
+        var code = Generate("XY", "hole");
+        foreach (var (axis, position) in new[] { ("X", "#5420"), ("Y", "#5421") })
+        {
+            var start = code.IndexOf($"#<{axis}0> = {position}");
+            var back = code.IndexOf($"G0 {axis}[#<{axis}0>-{position}]");
+            Assert.True(start > 0 && back > start);
+            Assert.Equal($"#<{axis}1> = #506{(axis == "X" ? 1 : 2)}", code[back - 1]);
+            Assert.StartsWith($"G38.2 {axis}-31", code[back + 1]);
+        }
+    }
 }

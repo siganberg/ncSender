@@ -187,6 +187,12 @@ public static class ProbeCommandGenerator
         var pocket = GetDouble(opts, "aztPocketSize", AutoZeroTouchStrategy.StandardPocketSize);
         if (thickness is < 1 or > 10) { errors.Add("Plate thickness must be between 1 and 10 mm"); return null; }
         if (pocket is < 40 or > 50) { errors.Add("Pocket size must be between 40 and 50 mm"); return null; }
+        // A wrong diameter (3175 for a 3.175 mm bit in the Tool Library) became a 3 m probe move.
+        if (double.TryParse(bitDiameter, CultureInfo.InvariantCulture, out var bit) && bit >= pocket)
+        {
+            errors.Add($"A {bit.ToString(CultureInfo.InvariantCulture)} mm bit does not fit the {pocket.ToString(CultureInfo.InvariantCulture)} mm pocket. Check the bit diameter.");
+            return null;
+        }
 
         return axis switch
         {

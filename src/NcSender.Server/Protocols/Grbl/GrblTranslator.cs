@@ -775,7 +775,19 @@ public sealed partial class GrblTranslator : IGcodeTranslator, INgcParameters
             case 5400:
                 return _tool;
             case >= 5420 and <= 5428:
-                throw new NgcException($"#{number} (current position) isn't available on Grbl yet");
+            {
+                // Where the machine is, in the same coordinates as the probe point above.
+                var axis = number - 5420;
+                if (axis >= 3) return 0;
+                var status = FreshStatus();
+                if (!IsStill(status.Status))
+                {
+                    // Still moving: ask again until the report shows it stopped.
+                    _statusStale = true;
+                    throw new StatusNeeded();
+                }
+                return (ParseTriple(status.MPos)[axis] - CoordOffset(_coordSystem)[axis]) * UnitScale;
+            }
             default:
                 throw new NgcException($"parameter #{number} isn't available on Grbl");
         }

@@ -61,7 +61,7 @@
             :aria-pressed="axis === a"
             :disabled="isProbing"
             @click="emit('update:axis', a)"
-          >{{ a }}</button>
+          >{{ probeAxisLabel(a) }}</button>
         </div>
       </div>
 
@@ -122,6 +122,7 @@
 </template>
 
 <script setup lang="ts">
+import { probeAxisLabel } from './axis-label';
 import { computed, ref, watch } from 'vue';
 import AutoZeroAirFigure from './AutoZeroAirFigure.vue';
 import { autoZeroAirCorner, buildAutoZeroAirRoutine, type AzaAxis, type AzaMode } from './autozeroair-routine';
