@@ -136,6 +136,8 @@ public class PluginToolMenuItem
     public string Label { get; set; } = "";
     public string Icon { get; set; } = "";
     public bool ClientOnly { get; set; }
+    // The plugin's version: the client puts it on the icon's URL (?v=), so a new release's icon is fetched
+    public string Version { get; set; } = "";
 }
 
 public class PluginInfo

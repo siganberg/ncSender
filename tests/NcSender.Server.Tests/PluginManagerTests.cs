@@ -160,6 +160,37 @@ public class PluginManagerTests : IDisposable
         Assert.Equal("", info.LatestVersion);
     }
 
+    // The client puts the plugin's version on the icon's URL (?v=), so the icon can be cached
+    // until the plugin's next release
+    [Fact]
+    public void ToolMenu_items_carry_the_plugins_version_for_the_icon_url()
+    {
+        const string id = "com.test.icon-version";
+        var dir = Path.Combine(Infrastructure.PathUtils.GetPluginsDir(), id);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "manifest.json"), JsonSerializer.Serialize(new PluginManifest
+            {
+                Id = id, Name = "Icon Version", Version = "1.2.3", Category = "utility", ConfigUi = "config.html",
+                ToolMenu = [new PluginToolMenuEntry { Id = "open", Label = "Open", Icon = "logo.png", ClientOnly = true }],
+                Platforms = new() { ["pro-v2"] = "2.0.0", ["v1"] = "0.3.0" },
+            }, JsonOptions));
+            File.WriteAllText(Path.Combine(dir, "config.html"), "<div>page</div>");
+
+            _manager.Enable(id);
+
+            var item = Assert.Single(_manager.GetToolMenuItems(), m => m.PluginId == id);
+            Assert.Equal("1.2.3", item.Version);
+            Assert.Equal("logo.png", item.Icon);
+            _manager.Disable(id);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     // A retired plugin stays installed but never runs: not loaded, no menu
     // item or page to rewrite a program from, and jobs say why they're blocked.
     [Fact]

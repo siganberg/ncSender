@@ -181,7 +181,7 @@ public static class PluginEndpoints
             return Results.Ok(new PluginHasConfigResponse(plugins.HasConfig(pluginId)));
         });
 
-        app.MapGet("/api/plugins/{pluginId}/icon", (string pluginId, string? file, IPluginManager plugins) =>
+        app.MapGet("/api/plugins/{pluginId}/icon", (HttpContext context, string pluginId, string? file, string? v, IPluginManager plugins) =>
         {
             var iconPath = file is not null
                 ? plugins.GetPluginFilePath(pluginId, file)
@@ -194,6 +194,11 @@ public static class PluginEndpoints
                 : iconPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
                     ? "image/png"
                     : "application/octet-stream";
+
+            // The client adds ?v=<plugin version>: that URL changes with each release, so the icon can be cached
+            // for good and a new release's icon is still fetched. Without v (older clients) it is as before.
+            if (!string.IsNullOrEmpty(v))
+                context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
 
             return Results.File(iconPath, contentType);
         });

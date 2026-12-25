@@ -423,7 +423,8 @@ public class PluginManager : IPluginManager
                     PluginId = plugin.Id,
                     Label = entry.Label,
                     Icon = entry.Icon,
-                    ClientOnly = entry.ClientOnly
+                    ClientOnly = entry.ClientOnly,
+                    Version = plugin.Manifest.Version ?? ""
                 });
             }
         }
