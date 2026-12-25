@@ -223,13 +223,14 @@ public static class ProbeCommandGenerator
     // ncZeroAir Probe. "hole" (the default) touches the wall of the hole on four
     // sides and needs no tool diameter; "edge" uses the block's top and outer
     // sides like a standard block, with the tool's diameter. Z alone is the
-    // floor of the hole, or ("edge") the top face by the corner mark.
+    // floor of the hole, or ("edge") the underside of the probe turned over.
     private static List<string>? GenerateNcZeroAir(
         string axis, Dictionary<string, JsonElement> opts, List<string> errors)
     {
         var onEdges = GetString(opts, "ncZeroAirMode")?.Trim().ToLowerInvariant() == "edge";
+        var dims = NcZeroAirDimensions.FromOptions(opts);
         if (axis == "Z")
-            return onEdges ? NcZeroAirStrategy.GetTopZProbeRoutine() : NcZeroAirStrategy.GetHoleZProbeRoutine();
+            return onEdges ? NcZeroAirStrategy.GetUpsideDownZProbeRoutine(dims) : NcZeroAirStrategy.GetHoleZProbeRoutine(dims);
 
         if (onEdges)
         {
@@ -242,20 +243,20 @@ public static class ProbeCommandGenerator
 
             return axis switch
             {
-                "X" => RequireXSide(opts, errors, side => NcZeroAirStrategy.GetEdgeXProbeRoutine(side, bit)),
-                "Y" => RequireYSide(opts, errors, side => NcZeroAirStrategy.GetEdgeYProbeRoutine(side, bit)),
-                "XY" => RequireCorner(opts, errors, corner => NcZeroAirStrategy.GetEdgeXYProbeRoutine(corner, bit)),
-                "XYZ" => RequireCorner(opts, errors, corner => NcZeroAirStrategy.GetEdgeXYZProbeRoutine(corner, bit)),
+                "X" => RequireXSide(opts, errors, side => NcZeroAirStrategy.GetEdgeXProbeRoutine(side, bit, dims)),
+                "Y" => RequireYSide(opts, errors, side => NcZeroAirStrategy.GetEdgeYProbeRoutine(side, bit, dims)),
+                "XY" => RequireCorner(opts, errors, corner => NcZeroAirStrategy.GetEdgeXYProbeRoutine(corner, bit, dims)),
+                "XYZ" => RequireCorner(opts, errors, corner => NcZeroAirStrategy.GetEdgeXYZProbeRoutine(corner, bit, dims)),
                 _ => AddError(errors, "Invalid probing axis for AutoZeroAir")
             };
         }
 
         return axis switch
         {
-            "X" => RequireXSide(opts, errors, NcZeroAirStrategy.GetHoleXProbeRoutine),
-            "Y" => RequireYSide(opts, errors, NcZeroAirStrategy.GetHoleYProbeRoutine),
-            "XY" => RequireCorner(opts, errors, NcZeroAirStrategy.GetHoleXYProbeRoutine),
-            "XYZ" => RequireCorner(opts, errors, NcZeroAirStrategy.GetHoleXYZProbeRoutine),
+            "X" => RequireXSide(opts, errors, side => NcZeroAirStrategy.GetHoleXProbeRoutine(side, dims)),
+            "Y" => RequireYSide(opts, errors, side => NcZeroAirStrategy.GetHoleYProbeRoutine(side, dims)),
+            "XY" => RequireCorner(opts, errors, corner => NcZeroAirStrategy.GetHoleXYProbeRoutine(corner, dims)),
+            "XYZ" => RequireCorner(opts, errors, corner => NcZeroAirStrategy.GetHoleXYZProbeRoutine(corner, dims)),
             _ => AddError(errors, "Invalid probing axis for AutoZeroAir")
         };
     }

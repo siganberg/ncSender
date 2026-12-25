@@ -101,10 +101,11 @@ public static class StandardBlockStrategy
     /// How far below the top of the block the tool was lowered to reach the
     /// sides. Zero for a standalone XY cycle, where nothing lowered it.
     /// </param>
+    /// <param name="yThickness">The block's thickness on its Y side, when it differs from X.</param>
     public static List<string> GetXYProbeRoutine(
         string selectedCorner, double xyThickness = 10,
         double bitDiameter = 6.35, bool skipPrepMove = false,
-        double zProbeDistance = 0, double? edgeDistance = null)
+        double zProbeDistance = 0, double? edgeDistance = null, double? yThickness = null)
     {
         var bitRadius = bitDiameter / 2;
         var isLeft = selectedCorner is "TopLeft" or "BottomLeft";
@@ -117,7 +118,8 @@ public static class StandardBlockStrategy
         var xSlow = isLeft ? 5 : -5;
         var ySlow = isBottom ? 5 : -5;
         var xOffset = isLeft ? -(xyThickness + bitRadius) : (xyThickness + bitRadius);
-        var yOffset = isBottom ? -(xyThickness + bitRadius) : (xyThickness + bitRadius);
+        var yBlock = yThickness ?? xyThickness;
+        var yOffset = isBottom ? -(yBlock + bitRadius) : (yBlock + bitRadius);
 
         var reach = (edgeDistance ?? xyThickness) + bitDiameter + 5;
         var xMove = isLeft ? reach : -reach;
@@ -176,7 +178,7 @@ public static class StandardBlockStrategy
     public static List<string> GetXYZProbeRoutine(
         string selectedCorner, double xyThickness = 10,
         double zThickness = 15, double zProbeDistance = 3,
-        double bitDiameter = 6.35, double? edgeDistance = null)
+        double bitDiameter = 6.35, double? edgeDistance = null, double? yThickness = null)
     {
         var isLeft = selectedCorner is "TopLeft" or "BottomLeft";
         var reach = (edgeDistance ?? xyThickness) + bitDiameter + 5;
@@ -195,7 +197,7 @@ public static class StandardBlockStrategy
 
         code.AddRange(GetXYProbeRoutine(selectedCorner, xyThickness, bitDiameter,
                                         skipPrepMove: true, zProbeDistance: zProbeDistance,
-                                        edgeDistance: edgeDistance));
+                                        edgeDistance: edgeDistance, yThickness: yThickness));
 
         return code;
     }

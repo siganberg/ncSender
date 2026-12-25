@@ -109,6 +109,7 @@
 .aza__where { position: relative; margin: 14px 16px; aspect-ratio: 4 / 3; border-radius: 8px; background: color-mix(in srgb, #c9a06a 80%, #000); border: 1px solid var(--aza-line); }
 .aza__where button { position: absolute; width: 28px; height: 28px; padding: 0; border-radius: 50%; transform: translate(-50%, -50%); border: 2px solid rgba(0, 0, 0, 0.45); background: var(--aza-raised); }
 .aza__where button[aria-pressed="true"] { background: var(--color-accent); border-color: var(--aza-ink); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 35%, transparent); }
+.aza__where-flat { position: absolute; left: 50%; top: 50%; width: 34%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 4px; background: var(--color-accent); border: 2px solid var(--aza-ink); }
 .aza__whererow p { margin: 0; font-size: 0.88rem; font-weight: 600; }
 .aza__whererow p span { display: block; font-weight: 400; font-size: 0.78rem; color: var(--color-text-secondary); }
 

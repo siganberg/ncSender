@@ -978,6 +978,7 @@
 
   <!-- Gate Dialog Host (server-owned safety prompts) -->
   <SetupWizard v-if="showSetupWizard && hasFullControl" @close="onSetupWizardClosed" />
+  <AutoZeroAirCalibrationDialog v-if="ncZeroAirCalibrationOpen && hasFullControl" @close="ncZeroAirCalibrationOpen = false" />
   <TipsDialog
     v-if="showTipsDialog && hasFullControl"
     :start-after-id="tipsLastShownId"
@@ -1141,6 +1142,8 @@ import ToggleSwitch from './components/ToggleSwitch.vue';
 import AuxOutputDialog, { type AuxOutputForm } from './components/AuxOutputDialog.vue';
 import TipsDialog from './components/TipsDialog.vue';
 import SetupWizard from './components/SetupWizard.vue';
+import AutoZeroAirCalibrationDialog from './features/probe/AutoZeroAirCalibrationDialog.vue';
+import { ncZeroAirCalibrationOpen } from './features/probe/nczeroair-calibration';
 import ConnectionSetup from './components/ConnectionSetup.vue';
 import UpdateDialog from './components/UpdateDialog.vue';
 import ColorPicker from './components/ColorPicker.vue';

@@ -74,9 +74,11 @@
             <small>{{ tr('inHoleNote') }}</small>
           </button>
           <button type="button" class="aza__tile" :aria-pressed="mode === 'edge'" :disabled="isProbing" @click="emit('update:mode', 'edge')">
-            <svg viewBox="0 0 120 54" aria-hidden="true"><rect x="46" y="5" width="44" height="44" rx="5" class="aza__ic-block" /><circle cx="68" cy="27" r="13" class="aza__ic-hole" /><template v-if="axis === 'Z'"><path d="M50 45v-6h6" class="aza__ic-reach aza__ic-reach--solid" /><circle cx="56" cy="39" r="3.5" class="aza__ic-bit" /></template><template v-else><path d="M37 20h8" class="aza__ic-reach aza__ic-reach--solid" /><circle cx="33" cy="20" r="3.5" class="aza__ic-bit" /></template></svg>
-            <strong>{{ tr(axis === 'Z' ? 'onTop' : 'outside') }}</strong>
-            <small>{{ tr(axis === 'Z' ? 'onTopNote' : 'outsideNote') }}</small>
+            <!-- Z: the underside, its lip along two sides and no hole. -->
+            <svg v-if="axis === 'Z'" viewBox="0 0 120 54" aria-hidden="true"><rect x="38" y="5" width="44" height="44" rx="5" class="aza__ic-block" /><path d="M43 44V10h34" class="aza__ic-reach aza__ic-reach--solid" /><circle cx="63" cy="30" r="3.5" class="aza__ic-bit" /></svg>
+            <svg v-else viewBox="0 0 120 54" aria-hidden="true"><rect x="46" y="5" width="44" height="44" rx="5" class="aza__ic-block" /><circle cx="68" cy="27" r="13" class="aza__ic-hole" /><path d="M37 20h8" class="aza__ic-reach aza__ic-reach--solid" /><circle cx="33" cy="20" r="3.5" class="aza__ic-bit" /></svg>
+            <strong>{{ tr(axis === 'Z' ? 'upsideDown' : 'outside') }}</strong>
+            <small>{{ tr(axis === 'Z' ? 'upsideDownNote' : 'outsideNote') }}</small>
           </button>
         </div>
       </div>
@@ -89,7 +91,12 @@
 
       <div class="aza__grp">
         <span class="aza__lbl">{{ tr('sitsOn') }}</span>
-        <div class="aza__whererow">
+        <!-- Turned over it lies anywhere on the material, on no corner. -->
+        <div v-if="upsideDown" class="aza__whererow">
+          <div class="aza__where"><i class="aza__where-flat"></i></div>
+          <p>{{ tr('where.flat') }}<span>{{ tr('flatNote') }}</span></p>
+        </div>
+        <div v-else class="aza__whererow">
           <div class="aza__where">
             <button
               v-for="spot in spots"
@@ -125,7 +132,7 @@
 import { probeAxisLabel } from './axis-label';
 import { computed, ref, watch } from 'vue';
 import AutoZeroAirFigure from './AutoZeroAirFigure.vue';
-import { autoZeroAirCorner, buildAutoZeroAirRoutine, type AzaAxis, type AzaMode } from './autozeroair-routine';
+import { autoZeroAirCorner, autoZeroAirUpsideDown, buildAutoZeroAirRoutine, type AzaAxis, type AzaMode } from './autozeroair-routine';
 import { useAutoZeroAirText } from './autozeroair-text';
 
 const props = defineProps<{
@@ -158,6 +165,7 @@ const axis = computed<AzaAxis>(() => (AXES.includes(props.axis as AzaAxis) ? pro
 // the moves, and the bit diameter chosen only shifts them by a hair.
 const pictureBit = 6;
 const routine = computed(() => buildAutoZeroAirRoutine(axis.value, props.mode, pictureBit));
+const upsideDown = computed(() => autoZeroAirUpsideDown(axis.value, props.mode));
 const sitsOn = computed(() => autoZeroAirCorner(axis.value, props.corner, props.side));
 const needsBit = computed(() => props.mode === 'edge' && axis.value !== 'Z');
 const setsAll = computed(() => routine.value.steps.map((s) => s.sets).filter((s) => s !== 'X0 Y0').join(' '));

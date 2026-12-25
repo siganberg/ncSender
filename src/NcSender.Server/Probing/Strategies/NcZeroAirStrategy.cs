@@ -15,17 +15,13 @@ namespace NcSender.Server.Probing.Strategies;
 /// </summary>
 public static class NcZeroAirStrategy
 {
-    // The block, in mm.
+    // The block as drawn, in mm: how far the moves go. What the zero is set
+    // from is per probe: NcZeroAirDimensions.
     private const double BlockSize = 60;
     private const double HoleDiameter = 30;
     private const double HoleDepth = 20;
-    /// <summary>Top face above the material.</summary>
-    public const double TopToMaterial = 25;
-    /// <summary>Outer side faces outside the material's edges.</summary>
-    public const double SideToMaterial = 10;
-
-    private const double HoleCentreToCorner = BlockSize / 2 - SideToMaterial;   // 20
-    private const double HoleFloorToMaterial = TopToMaterial - HoleDepth;       // 5
+    /// <summary>How far the lip stands above the seat.</summary>
+    private const double LipDepth = 4;
 
     /// <summary>Where the tool is left once the zero is set: this far above the top face.</summary>
     private const double ParkAboveTop = 3;
@@ -45,7 +41,7 @@ public static class NcZeroAirStrategy
     /// Z on the floor of the hole, the probe sitting as usual. Ends above the
     /// top face, out of the hole.
     /// </summary>
-    public static List<string> GetHoleZProbeRoutine()
+    public static List<string> GetHoleZProbeRoutine(NcZeroAirDimensions d)
     {
         return
         [
@@ -56,30 +52,31 @@ public static class NcZeroAirStrategy
             $"G0 Z{F(ZBounce)}",
             $"G38.2 Z-{F(ZBounce + 1)} F{F(TouchFeed)}",
             WaitCommand,
-            $"G10 L20 Z{F(HoleFloorToMaterial)}",
+            $"G10 L20 Z{F(d.Floor)}",
             "G90",
-            $"G0 Z{F(TopToMaterial + ParkAboveTop)}",
+            $"G0 Z{F(d.Top + ParkAboveTop)}",
             "G[#<return_units>]"
         ];
     }
 
     /// <summary>
-    /// Z on the top face, by the corner mark and clear of the hole. Ends just
-    /// above it.
+    /// Z with the probe turned over and lying flat on the material: the tool
+    /// touches its underside (the seat), which is then as far above the
+    /// material as the top face is from the seat. Ends above the lip.
     /// </summary>
-    public static List<string> GetTopZProbeRoutine()
+    public static List<string> GetUpsideDownZProbeRoutine(NcZeroAirDimensions d)
     {
         return
         [
-            "(Probe Z - AutoZeroAir, top face)",
+            "(Probe Z - AutoZeroAir, upside down)",
             "#<return_units> = [20 + #<_metric>]",
             "G21 G91",
             "G38.2 Z-30 F200",
             $"G0 Z{F(ZBounce)}",
             $"G38.2 Z-{F(ZBounce + 1)} F{F(TouchFeed)}",
             WaitCommand,
-            $"G10 L20 Z{F(TopToMaterial)}",
-            $"G0 Z{F(ParkAboveTop)}",
+            $"G10 L20 Z{F(d.Top)}",
+            $"G0 Z{F(LipDepth + ParkAboveTop)}",
             "G90",
             "G[#<return_units>]"
         ];
@@ -118,23 +115,23 @@ public static class NcZeroAirStrategy
         ];
     }
 
-    public static List<string> GetHoleXProbeRoutine(string selectedSide)
+    public static List<string> GetHoleXProbeRoutine(string selectedSide, NcZeroAirDimensions d)
     {
         var sign = selectedSide == "Left" ? 1 : -1;
         var code = Header($"Probe X - {selectedSide}, AutoZeroAir hole");
         code.AddRange(BuildHoleAxisSequence("X"));
-        code.Add($"G10 L20 X{F(HoleCentreToCorner * sign)}");
+        code.Add($"G10 L20 X{F(d.CentreEither * sign)}");
         code.Add("G90");
         code.Add("G[#<return_units>]");
         return code;
     }
 
-    public static List<string> GetHoleYProbeRoutine(string selectedSide)
+    public static List<string> GetHoleYProbeRoutine(string selectedSide, NcZeroAirDimensions d)
     {
         var sign = selectedSide == "Front" ? 1 : -1;
         var code = Header($"Probe Y - {selectedSide}, AutoZeroAir hole");
         code.AddRange(BuildHoleAxisSequence("Y"));
-        code.Add($"G10 L20 Y{F(HoleCentreToCorner * sign)}");
+        code.Add($"G10 L20 Y{F(d.CentreEither * sign)}");
         code.Add("G90");
         code.Add("G[#<return_units>]");
         return code;
@@ -144,13 +141,14 @@ public static class NcZeroAirStrategy
     /// XY from inside the hole. Z is not known here, so the tool is left at the
     /// hole's centre: there is no safe height to leave by.
     /// </summary>
-    public static List<string> GetHoleXYProbeRoutine(string selectedCorner)
+    public static List<string> GetHoleXYProbeRoutine(string selectedCorner, NcZeroAirDimensions d)
     {
         var (x, y) = CornerSigns(selectedCorner);
+        var centre = d.Centre(selectedCorner);
         var code = Header($"Probe XY - {selectedCorner}, AutoZeroAir hole");
         code.AddRange(BuildHoleAxisSequence("X"));
         code.AddRange(BuildHoleAxisSequence("Y"));
-        code.Add($"G10 L20 X{F(HoleCentreToCorner * x)} Y{F(HoleCentreToCorner * y)}");
+        code.Add($"G10 L20 X{F(centre.X * x)} Y{F(centre.Y * y)}");
         code.Add("G90");
         code.Add("G[#<return_units>]");
         return code;
@@ -160,24 +158,25 @@ public static class NcZeroAirStrategy
     /// Z on the hole's floor, then XY on its wall. Ends above the corner, clear
     /// of the block: the tool never goes down to the material.
     /// </summary>
-    public static List<string> GetHoleXYZProbeRoutine(string selectedCorner)
+    public static List<string> GetHoleXYZProbeRoutine(string selectedCorner, NcZeroAirDimensions d)
     {
         var (x, y) = CornerSigns(selectedCorner);
+        var centre = d.Centre(selectedCorner);
         var code = Header($"Probe ZXY - {selectedCorner}, AutoZeroAir hole");
 
         code.Add($"G38.2 Z-{F(HoleDepth + 25)} F200");
         code.Add($"G0 Z{F(ZBounce)}");
         code.Add($"G38.2 Z-{F(ZBounce + 1)} F{F(TouchFeed)}");
         code.Add(WaitCommand);
-        code.Add($"G10 L20 Z{F(HoleFloorToMaterial)}");
+        code.Add($"G10 L20 Z{F(d.Floor)}");
         code.Add($"G0 Z{F(ZBounce)}");
 
         code.AddRange(BuildHoleAxisSequence("X"));
         code.AddRange(BuildHoleAxisSequence("Y"));
-        code.Add($"G10 L20 X{F(HoleCentreToCorner * x)} Y{F(HoleCentreToCorner * y)}");
+        code.Add($"G10 L20 X{F(centre.X * x)} Y{F(centre.Y * y)}");
 
         code.Add("G90");
-        code.Add($"G0 Z{F(TopToMaterial + ParkAboveTop)}");
+        code.Add($"G0 Z{F(d.Top + ParkAboveTop)}");
         code.Add("G0 X0 Y0");
         code.Add("G[#<return_units>]");
         return code;
@@ -185,18 +184,24 @@ public static class NcZeroAirStrategy
 
     // ---- On the outside: an ordinary touch block with this block's sizes ----
 
-    public static List<string> GetEdgeXProbeRoutine(string selectedSide, double bitDiameter) =>
-        StandardBlockStrategy.GetXProbeRoutine(selectedSide, SideToMaterial, bitDiameter);
+    public static List<string> GetEdgeXProbeRoutine(string selectedSide, double bitDiameter, NcZeroAirDimensions d) =>
+        StandardBlockStrategy.GetXProbeRoutine(selectedSide, d.SideEither, bitDiameter);
 
-    public static List<string> GetEdgeYProbeRoutine(string selectedSide, double bitDiameter) =>
-        StandardBlockStrategy.GetYProbeRoutine(selectedSide, SideToMaterial, bitDiameter);
+    public static List<string> GetEdgeYProbeRoutine(string selectedSide, double bitDiameter, NcZeroAirDimensions d) =>
+        StandardBlockStrategy.GetYProbeRoutine(selectedSide, d.SideEither, bitDiameter);
 
-    public static List<string> GetEdgeXYProbeRoutine(string selectedCorner, double bitDiameter) =>
-        StandardBlockStrategy.GetXYProbeRoutine(selectedCorner, SideToMaterial, bitDiameter);
+    public static List<string> GetEdgeXYProbeRoutine(string selectedCorner, double bitDiameter, NcZeroAirDimensions d)
+    {
+        var side = d.Side(selectedCorner);
+        return StandardBlockStrategy.GetXYProbeRoutine(selectedCorner, side.X, bitDiameter, yThickness: side.Y);
+    }
 
-    public static List<string> GetEdgeXYZProbeRoutine(string selectedCorner, double bitDiameter) =>
-        StandardBlockStrategy.GetXYZProbeRoutine(selectedCorner, SideToMaterial, TopToMaterial,
-            EdgeZProbeDistance, bitDiameter, SideToMaterial);
+    public static List<string> GetEdgeXYZProbeRoutine(string selectedCorner, double bitDiameter, NcZeroAirDimensions d)
+    {
+        var side = d.Side(selectedCorner);
+        return StandardBlockStrategy.GetXYZProbeRoutine(selectedCorner, side.X, d.Top,
+            EdgeZProbeDistance, bitDiameter, NcZeroAirDimensions.Nominal.SideA, side.Y);
+    }
 
     private static List<string> Header(string title) =>
     [

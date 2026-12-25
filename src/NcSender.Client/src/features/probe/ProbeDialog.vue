@@ -663,6 +663,7 @@
 
         <footer class="probe-main__footer">
           <span v-if="startError" class="probe-main__error" role="alert">{{ startError }}</span>
+          <button v-if="probeType === 'nczeroair'" type="button" class="probe-dialog__btn probe-dialog__btn--primary probe-main__calibrate" :disabled="isProbing" @click="ncZeroAirCalibrationOpen = true">Calibrate probe</button>
           <button @click="handleStartProbe" class="probe-dialog__btn probe-dialog__btn--primary" :disabled="isPrimaryActionDisabled">{{ primaryButtonLabel }}</button>
         </footer>
       </section>
@@ -688,6 +689,7 @@ import JogControls from '../jog/JogControls.vue';
 import { api } from '../../lib/api.js';
 import { updateSettings } from '../../lib/settings-store.js';
 import { startProbe as startProbeOperation, stopProbe } from './api';
+import { ncZeroAirCalibrationOpen } from './nczeroair-calibration';
 import { useAppStore } from '../../composables/use-app-store';
 import {
   mmToInches, inchesToMm, mmPerMinToInPerMin, inPerMinToMmPerMin,
@@ -2346,6 +2348,10 @@ const handleStartProbe = async () => {
   :deep(.dialog) {
     height: min(calc(65vh + 50px), 970px) !important;
   }
+}
+
+.probe-main__calibrate {
+  margin-right: auto;
 }
 
 .probe-main__footer {

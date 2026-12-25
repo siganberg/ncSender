@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NcSender.Core.Interfaces;
 using NcSender.Core.Models;
 using NcSender.Server.Infrastructure;
@@ -11,13 +12,16 @@ public class ProbeService : IProbeService
     private readonly IServerContext _context;
     private readonly IBroadcaster _broadcaster;
     private readonly ILogger<ProbeService> _logger;
+    private readonly ISettingsManager? _settings;
 
     public ProbeService(
         ICncController controller,
         IServerContext context,
         IBroadcaster broadcaster,
-        ILogger<ProbeService> logger)
+        ILogger<ProbeService> logger,
+        ISettingsManager? settings = null)
     {
+        _settings = settings;
         _controller = controller;
         _context = context;
         _broadcaster = broadcaster;
@@ -32,6 +36,7 @@ public class ProbeService : IProbeService
         // Generate commands from options if not provided
         if (commands is null or { Count: 0 })
         {
+            options = WithCalibration(options);
             var (generated, errors) = ProbeCommandGenerator.GenerateCommands(options);
             if (errors.Count > 0)
                 throw new InvalidOperationException(string.Join("; ", errors));
@@ -85,6 +90,17 @@ public class ProbeService : IProbeService
             _context.UpdateSenderStatus();
             await _broadcaster.Broadcast("server-state-updated", _context.State, NcSenderJsonContext.Default.ServerState);
         }
+    }
+
+    /// <summary>Adds an ncZeroAir Probe's saved sizes to its run, for the client and the pendant alike.</summary>
+    private Dictionary<string, JsonElement>? WithCalibration(Dictionary<string, JsonElement>? options)
+    {
+        if (_settings is null || options is null) return options;
+        if (!options.TryGetValue("probeType", out var type) || type.ValueKind != JsonValueKind.String || type.GetString() != "nczeroair")
+            return options;
+        var sized = new Dictionary<string, JsonElement>(options);
+        NcZeroAirDimensions.FromSetting(_settings.GetSetting(NcZeroAirDimensions.SettingKey) as JsonObject).AddTo(sized);
+        return sized;
     }
 
     public void Stop()

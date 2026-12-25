@@ -20,7 +20,10 @@ export interface AzaPoint {
 export interface AzaStep { key: string; sets: string }
 export interface AzaRoutine { points: AzaPoint[]; steps: AzaStep[]; lead: string; start: string; end: string }
 
-export const AZA = { hole: 15, top: 25, floor: 5, centre: 20, side: 10 } as const;
+export const AZA = { hole: 15, top: 25, floor: 5, centre: 20, side: 10, lip: 4, flat: 35 } as const;
+
+/** Z with the probe turned over, flat on the material, away from the corner. */
+export const autoZeroAirUpsideDown = (axis: AzaAxis, mode: AzaMode) => axis === 'Z' && mode === 'edge';
 
 export function buildAutoZeroAirRoutine(axis: AzaAxis, mode: AzaMode, bit: number): AzaRoutine {
   const r = bit / 2;
@@ -39,11 +42,10 @@ export function buildAutoZeroAirRoutine(axis: AzaAxis, mode: AzaMode, bit: numbe
       go(c + 3, c - 2, 42); touch(c + 3, c - 2, AZA.floor, [0, 0, 1]); go(c + 3, c - 2, AZA.top + 3);
       return { points, steps, lead: 'zHole', start: 'holeXyz', end: 'z' };
     }
-    // On the top face by the corner mark: over the material's corner, clear of
-    // the hole and of the logo at the far corner.
-    begin('top', 'Z');
-    go(1, 1, 42); touch(1, 1, AZA.top, [0, 0, 1]); go(1, 1, AZA.top + 3);
-    return { points, steps, lead: 'zTop', start: 'zTop', end: 'z' };
+    // The probe turned over and lying flat: on its underside, then up over the lip.
+    begin('seat', 'Z');
+    go(AZA.flat, AZA.flat, 42); touch(AZA.flat, AZA.flat, AZA.top, [0, 0, 1]); go(AZA.flat, AZA.flat, AZA.top + AZA.lip + 3);
+    return { points, steps, lead: 'zFlip', start: 'zFlip', end: 'z' };
   }
 
   if (mode === 'hole') {

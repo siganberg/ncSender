@@ -31,12 +31,12 @@ public class NcZeroAirProbeTests
     }
 
     [Fact]
-    public void Z_OnTheTop_ZeroesTwentyFiveUp_AndParksThreeAbove()
+    public void Z_UpsideDown_ZeroesTwentyFiveUp_AndParksAboveTheLip()
     {
         var code = Generate("Z", "edge");
         var set = code.IndexOf("G10 L20 Z25");
         Assert.True(set > 0);
-        Assert.Equal("G0 Z3", code[set + 1]);
+        Assert.Equal("G0 Z7", code[set + 1]);
     }
 
     [Theory]
