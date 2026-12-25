@@ -159,7 +159,7 @@
               @click="scrollToToolInSlot(slotNum)"
             >
               <div class="slot-box-content">
-                <span v-if="getToolForSlot(slotNum)" class="slot-tool-id">#{{ getToolForSlot(slotNum).toolId }}</span>
+                <span v-if="getToolForSlot(slotNum)" class="slot-tool-id">T{{ getToolForSlot(slotNum).toolId }}</span>
                 <span v-else class="slot-empty">—</span>
               </div>
               <div class="slot-box-label">SLOT{{ slotNum }}</div>
@@ -171,7 +171,7 @@
               @click="scrollToToolInSlot(probeSlot)"
             >
               <div class="slot-box-content">
-                <span v-if="getToolForSlot(probeSlot)" class="slot-tool-id">#{{ getToolForSlot(probeSlot).toolId }}</span>
+                <span v-if="getToolForSlot(probeSlot)" class="slot-tool-id">T{{ getToolForSlot(probeSlot).toolId }}</span>
                 <span v-else class="slot-empty">—</span>
               </div>
               <div class="slot-box-label">PROBE</div>
