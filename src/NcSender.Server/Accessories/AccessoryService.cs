@@ -106,7 +106,11 @@ public sealed class AccessoryService
         var built = await Task.WhenAll(tasks).ConfigureAwait(false);
         var pullUp = ParseInputMask(wire, "PU=");
         foreach (var a in built)
-            if (a.Id == AccessoryCatalog.WirelessReceiverId && a.InputInverted is not null) a.InputPullUp = pullUp;
+            if (a.Id == AccessoryCatalog.WirelessReceiverId && a.InputInverted is not null)
+            {
+                a.InputPullUp = pullUp;
+                a.RadioPower = await RadioPowerAsync("$TXPWR").ConfigureAwait(false);
+            }
         // Catalogue order, not completion order.
         return built.ToList();
     }
@@ -371,6 +375,62 @@ public sealed class AccessoryService
         if (now is null || now[input - 1] != pullUp)
             throw new InvalidOperationException($"The Wireless Receiver did not accept the change: {reply ?? "no answer"}");
         _logger.LogInformation("Wireless Receiver input {Input} pull-up {State}", input, pullUp ? "on" : "off");
+    }
+
+    /// <summary>Radio power levels the Wireless Receiver can be set to, in dBm.</summary>
+    public static readonly int[] RadioPowerLevels = [11, 13, 20];
+
+    private static int? ParseRadioPower(string? reply) =>
+        reply is not null && int.TryParse(reply["$TXPWR:".Length..].Trim(), out var dbm) ? dbm : null;
+
+    private async Task<int?> RadioPowerAsync(string line) =>
+        ParseRadioPower(await _pendant.QueryDongleLineAsync(line,
+            l => l.StartsWith("$TXPWR:", StringComparison.Ordinal), 2000).ConfigureAwait(false));
+
+    /// <summary>
+    /// Set the Wireless Receiver's radio power. Takes effect at once and is kept
+    /// on the receiver. Above what its antenna can take, a receiver sends
+    /// nothing and still reports every send as good, so a device that was
+    /// answering before the change is asked again after it: when none answers,
+    /// the previous level is put back. Throws when the change did not stay.
+    /// </summary>
+    public async Task SetRadioPowerAsync(int dbm)
+    {
+        if (!RadioPowerLevels.Contains(dbm))
+            throw new InvalidOperationException($"Radio power must be one of {string.Join(", ", RadioPowerLevels)} dBm");
+        if (ParseInputInvert(await ReadWireAsync().ConfigureAwait(false)) is null)
+            throw new InvalidOperationException("The Wireless Receiver is not connected");
+        var previous = await RadioPowerAsync("$TXPWR").ConfigureAwait(false)
+            ?? throw new InvalidOperationException("The Wireless Receiver's firmware is too old for the radio power setting. Update it from Accessories.");
+        if (previous == dbm) return;
+
+        var listening = _dongle.GetDevices()
+            // The pendant does not answer "$VERSION" over the radio.
+            .Where(d => d.Connected && d.Paired && !IsCabled(d.Name)
+                && !d.Name.Equals("pendant", StringComparison.OrdinalIgnoreCase))
+            .Select(d => d.Name).ToList();
+        if (await RadioPowerAsync($"$TXPWR:{dbm}").ConfigureAwait(false) != dbm)
+            throw new InvalidOperationException("The Wireless Receiver did not accept the change");
+
+        if (listening.Count > 0 && !await AnyAnswersAsync(listening).ConfigureAwait(false))
+        {
+            var restored = await RadioPowerAsync($"$TXPWR:{previous}").ConfigureAwait(false) == previous;
+            _logger.LogWarning("No device answered at {Dbm} dBm, radio power {Outcome} {Previous} dBm",
+                dbm, restored ? "put back to" : "could not be put back to", previous);
+            throw new InvalidOperationException(restored
+                ? $"No wireless device answered at {dbm} dBm, so the radio power was put back to {previous} dBm."
+                : $"No wireless device answered at {dbm} dBm, and the Wireless Receiver stopped answering before the radio power could be put back to {previous} dBm.");
+        }
+        _logger.LogInformation("Wireless Receiver radio power {Dbm} dBm", dbm);
+    }
+
+    // All asked at once, and given 5 s: a RapidChangeATC Air at rest only
+    // listens every 2 s, so its answer can take longer than one poll.
+    private async Task<bool> AnyAnswersAsync(List<string> peers)
+    {
+        var replies = await Task.WhenAll(peers.Select(peer => _dongle.QueryAsync(peer, "$VERSION",
+            l => l.StartsWith("$VERSION:", StringComparison.Ordinal), 5000))).ConfigureAwait(false);
+        return replies.Any(r => r is not null);
     }
 
     /// <summary>

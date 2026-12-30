@@ -1443,6 +1443,7 @@ public class PendantManager : IPendantManager
                     // field is nullable and the local is not.
                     SetActiveHandler(device.Handler);
                 }
+                RescueResetLoop(device.Handler);
                 // The paired list lives in the dongle's own NVS, so it belongs to
                 // that piece of hardware and not to this process. Swap dongles and
                 // every entry we hold is about a device the new one has never
@@ -1486,9 +1487,40 @@ public class PendantManager : IPendantManager
         _ = _broadcaster.Broadcast("pendant:status-changed", GetStatus(), NcSenderJsonContext.Default.PendantStatus);
     }
 
+    // A Wireless Receiver saved at a radio power its supply cannot hold
+    // resets every few seconds, each time before the setting can be changed
+    // from the screen. Three drops in 30 s is that loop: the lowest power goes
+    // out the moment the port opens, while the board is still up.
+    private readonly Queue<DateTime> _dongleDrops = new();
+
+    private void RescueResetLoop(PendantSerialHandler handler)
+    {
+        var now = DateTime.UtcNow;
+        lock (_dongleDrops)
+        {
+            while (_dongleDrops.Count > 0 && now - _dongleDrops.Peek() > TimeSpan.FromSeconds(30))
+                _dongleDrops.Dequeue();
+            if (_dongleDrops.Count < 3) return;
+        }
+        var line = $"$TXPWR:{Accessories.AccessoryService.RadioPowerLevels[0]}";
+        _logger.LogWarning("Dongle keeps resetting, sending {Line}", line);
+        _ = Task.Run(async () =>
+        {
+            // Twice: the first write after the port opens is not always delivered.
+            for (var i = 0; i < 2; i++)
+            {
+                try { await handler.SendRawAsync(line).ConfigureAwait(false); }
+                catch (Exception ex) { _logger.LogDebug(ex, "Radio power rescue write failed"); }
+                await Task.Delay(250).ConfigureAwait(false);
+            }
+        });
+    }
+
     private void OnScannerDeviceLost(PendantPortScanner.TrackedDevice device)
     {
         _logger.LogInformation("Scanner lost {Type} on {Port}", device.Type, device.Port);
+        if (device.Type == PendantPortScanner.DeviceType.Dongle)
+            lock (_dongleDrops) _dongleDrops.Enqueue(DateTime.UtcNow);
 
         switch (device.Type)
         {

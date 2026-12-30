@@ -197,6 +197,23 @@ public static class AccessoryEndpoints
             return Results.Ok();
         });
 
+        // Wireless Receiver radio power, kept on the receiver.
+        app.MapPost("/api/accessories/{id}/radio-power",
+            async (string id, AccessoryRadioPowerRequest req, AccessoryService svc) =>
+        {
+            if (!string.Equals(id, AccessoryCatalog.WirelessReceiverId, StringComparison.OrdinalIgnoreCase))
+                return Results.NotFound(new ApiError($"'{id}' has no radio power setting"));
+            try
+            {
+                await svc.SetRadioPowerAsync(req.Dbm);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new ApiError(ex.Message));
+            }
+            return Results.Ok();
+        });
+
         app.MapPost("/api/accessories/{id}/input-invert",
             async (string id, AccessoryInputInvertRequest req, AccessoryService svc) =>
         {

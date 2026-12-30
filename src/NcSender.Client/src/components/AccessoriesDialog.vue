@@ -304,6 +304,7 @@
             <p v-if="invertError" class="msg msg--error">{{ invertError }}</p>
           </section>
 
+
           <RapidChangePanel v-if="selected.id === 'ncrapidchange'" :connected="selected.connected"
                             :labels="rapidChangeLabels" />
 
@@ -427,6 +428,14 @@
                 </button>
               </div>
             </div>
+            <div class="acc-field acc-radio" v-if="selected.radioPower != null">
+              <label>Radio power (dBm)</label>
+              <SegmentedSlider :model-value="selected.radioPower" :options="radioPowerOptions" :disabled="radioPowerSaving"
+                               :aria-label="'Radio power'"
+                               @update:model-value="(v: number) => setRadioPower(selected!, v)" />
+              <p class="acc-note">{{ 'Leave it on Normal unless devices drop out at a distance. If no device answers at a higher power, ncSender puts it back.' }}</p>
+              <p v-if="radioPowerError" class="msg msg--error">{{ radioPowerError }}</p>
+            </div>
           </section>
 
           </div>
@@ -469,6 +478,7 @@ import { ref, computed, reactive, watch, onMounted, onUnmounted, unref } from 'v
 import Dialog from './Dialog.vue';
 import ConfirmPanel from './ConfirmPanel.vue';
 import ToggleSwitch from './ToggleSwitch.vue';
+import SegmentedSlider from './SegmentedSlider.vue';
 import RapidChangePanel from './RapidChangePanel.vue';
 import { getApiBaseUrl } from '../lib/api-base';
 import { api } from '../lib/api.js';
@@ -498,6 +508,7 @@ interface Accessory {
   probeNormallyClosed?: boolean | null;
   inputInverted?: boolean[] | null;
   inputPullUp?: boolean[] | null;
+  radioPower?: number | null;
 }
 
 const loading = ref(true);
@@ -952,6 +963,38 @@ async function setInputPullUp(a: Accessory, input: number, pullUp: boolean) {
     invertError.value = e?.message ?? String(e);
   } finally {
     invertSaving.value = false;
+  }
+}
+
+// Receiver radio power, kept on the receiver. The server puts the old level
+// back when no device answers at the new one.
+const radioPowerSaving = ref(false);
+const radioPowerError = ref('');
+watch(selectedId, () => { radioPowerError.value = ''; });
+const radioPowerOptions = computed(() => [
+  { value: 11, label: `${'Normal'} · 11` },
+  { value: 13, label: `${'Medium'} · 13` },
+  { value: 20, label: `${'High'} · 20` },
+]);
+async function setRadioPower(a: Accessory, dbm: number) {
+  radioPowerSaving.value = true;
+  radioPowerError.value = '';
+  try {
+    const res = await fetch(`${baseUrl}/api/accessories/${a.id}/radio-power`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dbm }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error(body?.error || body?.message || `HTTP ${res.status}`);
+    }
+    const row = accessories.value.find(x => x.id === a.id);
+    if (row) row.radioPower = dbm;
+  } catch (e: any) {
+    radioPowerError.value = e?.message ?? String(e);
+  } finally {
+    radioPowerSaving.value = false;
   }
 }
 
@@ -1559,6 +1602,8 @@ onUnmounted(() => {
 .acc-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 .acc-card-title { font-size: 0.95rem; font-weight: 600; color: var(--color-text-primary); margin: 0; }
 
+.acc-field.acc-radio { gap: 8px; margin-top: 18px; }
+.acc-field.acc-radio .acc-note { margin: 0; }
 .acc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 20px; }
 .acc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .acc-field label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.02em; color: var(--color-text-secondary); text-transform: uppercase; }

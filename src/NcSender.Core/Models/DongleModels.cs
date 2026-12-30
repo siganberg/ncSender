@@ -113,6 +113,7 @@ public record AccessoryProbeIgnoreRequest(bool Ignored);
 public record AccessoryProbeContactRequest(bool NormallyClosed);
 public record AccessoryInputInvertRequest(int Input, bool Inverted);
 public record AccessoryInputPullUpRequest(int Input, bool PullUp);
+public record AccessoryRadioPowerRequest(int Dbm);
 public record AccessoryInputsState(List<bool> Inverted, List<bool> Triggered, List<bool>? PullUp = null);
 
 /// <summary>RapidChangeATC Air: what it reads right now. Triggered values are after the device's own invert.</summary>
