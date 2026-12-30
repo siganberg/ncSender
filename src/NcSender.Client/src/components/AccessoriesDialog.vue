@@ -430,10 +430,11 @@
             </div>
             <div class="acc-field acc-radio" v-if="selected.radioPower != null">
               <label>Radio power (dBm)</label>
-              <SegmentedSlider :model-value="selected.radioPower" :options="radioPowerOptions" :disabled="radioPowerSaving"
+              <SegmentedSlider :model-value="selected.radioPower" :options="radioPowerOptions(selected)" :disabled="radioPowerSaving"
                                :aria-label="'Radio power'"
                                @update:model-value="(v: number) => setRadioPower(selected!, v)" />
-              <p class="acc-note">{{ 'Leave it on Normal unless devices drop out at a distance. If no device answers at a higher power, ncSender puts it back.' }}</p>
+              <p class="acc-note">{{ 'Leave it on Normal unless devices drop out at a distance. If accessories stop working after you raise it, set it back to Normal.' }}</p>
+              <p v-if="radioPowerLimit(selected)" class="acc-note">This receiver's board cannot run above {{ radioPowerLimit(selected) }}, so higher levels are not offered.</p>
               <p v-if="radioPowerError" class="msg msg--error">{{ radioPowerError }}</p>
             </div>
           </section>
@@ -509,6 +510,7 @@ interface Accessory {
   inputInverted?: boolean[] | null;
   inputPullUp?: boolean[] | null;
   radioPower?: number | null;
+  radioPowerMax?: number | null;
 }
 
 const loading = ref(true);
@@ -971,11 +973,21 @@ async function setInputPullUp(a: Accessory, input: number, pullUp: boolean) {
 const radioPowerSaving = ref(false);
 const radioPowerError = ref('');
 watch(selectedId, () => { radioPowerError.value = ''; });
-const radioPowerOptions = computed(() => [
+const radioPowerLevels = computed(() => [
   { value: 11, label: `${'Normal'} · 11` },
   { value: 13, label: `${'Medium'} · 13` },
   { value: 20, label: `${'High'} · 20` },
 ]);
+// A board that failed a level never gets offered it again.
+function radioPowerOptions(a: Accessory) {
+  return radioPowerLevels.value.filter(o => a.radioPowerMax == null || o.value <= a.radioPowerMax);
+}
+function radioPowerLimit(a: Accessory) {
+  const all = radioPowerLevels.value;
+  if (a.radioPowerMax == null || a.radioPowerMax >= all[all.length - 1].value) return '';
+  const shown = radioPowerOptions(a);
+  return shown.length ? shown[shown.length - 1].label : '';
+}
 async function setRadioPower(a: Accessory, dbm: number) {
   radioPowerSaving.value = true;
   radioPowerError.value = '';
@@ -989,8 +1001,9 @@ async function setRadioPower(a: Accessory, dbm: number) {
       const body = await res.json().catch(() => null);
       throw new Error(body?.error || body?.message || `HTTP ${res.status}`);
     }
+    const now = await res.json();
     const row = accessories.value.find(x => x.id === a.id);
-    if (row) row.radioPower = dbm;
+    if (row) { row.radioPower = now.dbm; row.radioPowerMax = now.max; }
   } catch (e: any) {
     radioPowerError.value = e?.message ?? String(e);
   } finally {

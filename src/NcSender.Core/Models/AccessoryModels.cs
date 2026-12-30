@@ -98,4 +98,6 @@ public class AccessoryInfo
     public List<bool>? InputPullUp { get; set; }
     /// <summary>Wireless Receiver radio power in dBm, kept on the receiver. Null when the receiver is not cabled or its firmware predates the setting.</summary>
     public int? RadioPower { get; set; }
+    /// <summary>Highest radio power in dBm this receiver's board has not failed at. Null when its firmware does not test the board.</summary>
+    public int? RadioPowerMax { get; set; }
 }

@@ -205,13 +205,12 @@ public static class AccessoryEndpoints
                 return Results.NotFound(new ApiError($"'{id}' has no radio power setting"));
             try
             {
-                await svc.SetRadioPowerAsync(req.Dbm);
+                return Results.Json(await svc.SetRadioPowerAsync(req.Dbm), NcSenderJsonContext.Default.AccessoryRadioPowerResult);
             }
             catch (InvalidOperationException ex)
             {
                 return Results.BadRequest(new ApiError(ex.Message));
             }
-            return Results.Ok();
         });
 
         app.MapPost("/api/accessories/{id}/input-invert",

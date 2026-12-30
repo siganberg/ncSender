@@ -110,6 +110,8 @@ public sealed class AccessoryService
             {
                 a.InputPullUp = pullUp;
                 a.RadioPower = await RadioPowerAsync("$TXPWR").ConfigureAwait(false);
+                if (a.RadioPower is not null)
+                    a.RadioPowerMax = await RadioPowerMaxAsync(a.CurrentVersion).ConfigureAwait(false);
             }
         // Catalogue order, not completion order.
         return built.ToList();
@@ -383,54 +385,55 @@ public sealed class AccessoryService
     private static int? ParseRadioPower(string? reply) =>
         reply is not null && int.TryParse(reply["$TXPWR:".Length..].Trim(), out var dbm) ? dbm : null;
 
-    private async Task<int?> RadioPowerAsync(string line) =>
+    private async Task<int?> RadioPowerAsync(string line, int timeoutMs = 2000) =>
         ParseRadioPower(await _pendant.QueryDongleLineAsync(line,
-            l => l.StartsWith("$TXPWR:", StringComparison.Ordinal), 2000).ConfigureAwait(false));
+            l => l.StartsWith("$TXPWR:", StringComparison.Ordinal), timeoutMs).ConfigureAwait(false));
+
+    // Firmware without the board test never answers "$TXMAX"; remembered by
+    // version so each refresh of the list does not wait out the timeout again.
+    private string? _noRadioPowerMaxIn;
+
+    private async Task<int?> RadioPowerMaxAsync(string? firmware)
+    {
+        if (firmware is not null && firmware == _noRadioPowerMaxIn) return null;
+        var reply = await _pendant.QueryDongleLineAsync("$TXMAX",
+            l => l.StartsWith("$TXMAX:", StringComparison.Ordinal), 2000).ConfigureAwait(false);
+        var max = reply is not null && int.TryParse(reply["$TXMAX:".Length..].Trim(), out var dbm) ? dbm : (int?)null;
+        _noRadioPowerMaxIn = max is null ? firmware : null;
+        return max;
+    }
 
     /// <summary>
-    /// Set the Wireless Receiver's radio power. Takes effect at once and is kept
-    /// on the receiver. Above what its antenna can take, a receiver sends
-    /// nothing and still reports every send as good, so a device that was
-    /// answering before the change is asked again after it: when none answers,
-    /// the previous level is put back. Throws when the change did not stay.
+    /// Set the Wireless Receiver's radio power; it is kept on the receiver. The
+    /// receiver tests a level above Normal on its own board before answering,
+    /// and a board that cannot carry it restarts and comes back one step lower.
+    /// So the answer is what the receiver ended up at, which can be less than
+    /// asked. Throws when the receiver gives no answer at all.
     /// </summary>
-    public async Task SetRadioPowerAsync(int dbm)
+    public async Task<AccessoryRadioPowerResult> SetRadioPowerAsync(int dbm)
     {
         if (!RadioPowerLevels.Contains(dbm))
             throw new InvalidOperationException($"Radio power must be one of {string.Join(", ", RadioPowerLevels)} dBm");
         if (ParseInputInvert(await ReadWireAsync().ConfigureAwait(false)) is null)
             throw new InvalidOperationException("The Wireless Receiver is not connected");
-        var previous = await RadioPowerAsync("$TXPWR").ConfigureAwait(false)
-            ?? throw new InvalidOperationException("The Wireless Receiver's firmware is too old for the radio power setting. Update it from Accessories.");
-        if (previous == dbm) return;
+        if (await RadioPowerAsync("$TXPWR").ConfigureAwait(false) is null)
+            throw new InvalidOperationException("The Wireless Receiver's firmware is too old for the radio power setting. Update it from Accessories.");
 
-        var listening = _dongle.GetDevices()
-            // The pendant does not answer "$VERSION" over the radio.
-            .Where(d => d.Connected && d.Paired && !IsCabled(d.Name)
-                && !d.Name.Equals("pendant", StringComparison.OrdinalIgnoreCase))
-            .Select(d => d.Name).ToList();
-        if (await RadioPowerAsync($"$TXPWR:{dbm}").ConfigureAwait(false) != dbm)
-            throw new InvalidOperationException("The Wireless Receiver did not accept the change");
-
-        if (listening.Count > 0 && !await AnyAnswersAsync(listening).ConfigureAwait(false))
+        // The test takes about a second before the answer comes.
+        var now = await RadioPowerAsync($"$TXPWR:{dbm}", 4000).ConfigureAwait(false);
+        // No answer: the board restarted during the test. It settles within a
+        // few seconds, on a level it can carry.
+        for (var waited = 0; now is null && waited < 10_000; waited += 1500)
         {
-            var restored = await RadioPowerAsync($"$TXPWR:{previous}").ConfigureAwait(false) == previous;
-            _logger.LogWarning("No device answered at {Dbm} dBm, radio power {Outcome} {Previous} dBm",
-                dbm, restored ? "put back to" : "could not be put back to", previous);
-            throw new InvalidOperationException(restored
-                ? $"No wireless device answered at {dbm} dBm, so the radio power was put back to {previous} dBm."
-                : $"No wireless device answered at {dbm} dBm, and the Wireless Receiver stopped answering before the radio power could be put back to {previous} dBm.");
+            await Task.Delay(500).ConfigureAwait(false);
+            now = await RadioPowerAsync("$TXPWR", 1000).ConfigureAwait(false);
         }
-        _logger.LogInformation("Wireless Receiver radio power {Dbm} dBm", dbm);
-    }
-
-    // All asked at once, and given 5 s: a RapidChangeATC Air at rest only
-    // listens every 2 s, so its answer can take longer than one poll.
-    private async Task<bool> AnyAnswersAsync(List<string> peers)
-    {
-        var replies = await Task.WhenAll(peers.Select(peer => _dongle.QueryAsync(peer, "$VERSION",
-            l => l.StartsWith("$VERSION:", StringComparison.Ordinal), 5000))).ConfigureAwait(false);
-        return replies.Any(r => r is not null);
+        if (now is null)
+            throw new InvalidOperationException("The Wireless Receiver stopped answering after the change. Unplug it and plug it back in.");
+        _noRadioPowerMaxIn = null;
+        var max = await RadioPowerMaxAsync(null).ConfigureAwait(false);
+        _logger.LogInformation("Wireless Receiver radio power {Now} dBm (asked {Dbm}, board limit {Max})", now, dbm, max?.ToString() ?? "unknown");
+        return new AccessoryRadioPowerResult(now.Value, max);
     }
 
     /// <summary>
