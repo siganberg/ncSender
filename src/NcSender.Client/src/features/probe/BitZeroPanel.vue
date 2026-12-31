@@ -15,15 +15,19 @@
           :axis="axis"
           :corner="sitsOn"
           :bit="pictureBit"
-          :still="isProbing"
+          :still="isProbing || connectionTest === 'waiting'"
           :probe-active="probeActive"
           :label="shared('pictureLabel')"
           :top-label="shared('topView')"
           @progress="progress = $event"
         />
-        <div class="aza__badge" :class="{ 'is-hit': probeActive }">
-          <i></i>{{ probeActive ? shared('touching') : shared('ready') }}
-        </div>
+        <ProbeStatusLight
+          :probe-active="probeActive"
+          :test="connectionTest"
+          :ready="shared('ready')"
+          :touching="shared('touching')"
+          :test-text="tr('test')"
+        />
         <!-- The connection test switch, by the light it is about. -->
         <div class="aza__extras"><slot name="extras"></slot></div>
         <!-- The probe only senses the bit through its magnet lead. -->
@@ -106,6 +110,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import BitZeroFigure from './BitZeroFigure.vue';
+import ProbeStatusLight from './ProbeStatusLight.vue';
+import type { ConnectionTestState } from './connection-test';
 import { autoZeroAirCorner } from './autozeroair-routine';
 import { useAutoZeroAirText } from './autozeroair-text';
 import { buildBitZeroRoutine, type BzAxis } from './bitzero-routine';
@@ -117,6 +123,7 @@ const props = defineProps<{
   side: string | null;
   isProbing: boolean;
   probeActive: boolean;
+  connectionTest: ConnectionTestState;
 }>();
 
 const emit = defineEmits<{

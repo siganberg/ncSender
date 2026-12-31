@@ -1,5 +1,6 @@
 // The Tool Length Setter panel's strings. This edition has no translations.
 const TEXT: Record<string, string> = {
+  "test": "Press the setter to test it",
   "touching": "Touch",
   "zeroSet": "{what} zero set",
   "sets": "sets {what}",

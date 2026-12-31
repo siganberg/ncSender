@@ -16,15 +16,19 @@
           :mode="mode"
           :corner="sitsOn"
           :bit="pictureBit"
-          :still="isProbing"
+          :still="isProbing || connectionTest === 'waiting'"
           :probe-active="probeActive"
           :label="tr('pictureLabel')"
           :top-label="tr('topView')"
           @progress="progress = $event"
         />
-        <div class="aza__badge" :class="{ 'is-hit': probeActive }">
-          <i></i>{{ probeActive ? tr('touching') : tr('ready') }}
-        </div>
+        <ProbeStatusLight
+          :probe-active="probeActive"
+          :test="connectionTest"
+          :ready="tr('ready')"
+          :touching="tr('touching')"
+          :test-text="tr('test')"
+        />
         <!-- The connection test switch, by the light it is about. -->
         <div class="aza__extras"><slot name="extras"></slot></div>
         <!-- The probe only senses the bit through its magnet lead. -->
@@ -132,6 +136,8 @@
 import { probeAxisLabel } from './axis-label';
 import { computed, ref, watch } from 'vue';
 import AutoZeroAirFigure from './AutoZeroAirFigure.vue';
+import ProbeStatusLight from './ProbeStatusLight.vue';
+import type { ConnectionTestState } from './connection-test';
 import { autoZeroAirCorner, autoZeroAirUpsideDown, buildAutoZeroAirRoutine, type AzaAxis, type AzaMode } from './autozeroair-routine';
 import { useAutoZeroAirText } from './autozeroair-text';
 
@@ -142,6 +148,7 @@ const props = defineProps<{
   side: string | null;
   isProbing: boolean;
   probeActive: boolean;
+  connectionTest: ConnectionTestState;
 }>();
 
 const emit = defineEmits<{

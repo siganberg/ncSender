@@ -14,14 +14,18 @@
         <ToolSetterFigure
           ref="figure"
           :bit="pictureBit"
-          :still="isProbing"
+          :still="isProbing || connectionTest === 'waiting'"
           :probe-active="probeActive"
           :label="tr('pictureLabel')"
           @progress="progress = $event"
         />
-        <div class="aza__badge" :class="{ 'is-hit': probeActive }">
-          <i></i>{{ probeActive ? tr('touching') : tr('ready') }}
-        </div>
+        <ProbeStatusLight
+          :probe-active="probeActive"
+          :test="connectionTest"
+          :ready="tr('ready')"
+          :touching="tr('touching')"
+          :test-text="tr('test')"
+        />
         <!-- The connection test switch, by the light it is about. -->
         <div class="aza__extras"><slot name="extras"></slot></div>
         <div class="aza__done" :class="{ 'is-on': progress.done }">{{ tr('zeroSet', { what: 'Z' }) }}</div>
@@ -61,12 +65,15 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import ToolSetterFigure from './ToolSetterFigure.vue';
+import ProbeStatusLight from './ProbeStatusLight.vue';
+import type { ConnectionTestState } from './connection-test';
 import { buildToolSetterRoutine } from './toolsetter-routine';
 import { useToolSetterText } from './toolsetter-text';
 
 const props = defineProps<{
   isProbing: boolean;
   probeActive: boolean;
+  connectionTest: ConnectionTestState;
 }>();
 
 // The dialog passes every picture panel the same props: those that are not this one's are dropped.
