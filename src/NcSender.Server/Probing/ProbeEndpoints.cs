@@ -22,6 +22,10 @@ public static class ProbeEndpoints
             {
                 return Results.BadRequest(new ApiError(ex.Message));
             }
+            catch (OperationCanceledException)
+            {
+                return Results.BadRequest(new ApiError("Probing was stopped."));
+            }
         });
 
         app.MapPost("/api/probe/stop", (IProbeService svc) =>
