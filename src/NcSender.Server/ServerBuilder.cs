@@ -136,6 +136,7 @@ public static class ServerBuilder
         builder.Services.AddSingleton<IErrorService, ErrorService>();
         builder.Services.AddSingleton<ILogService, LogService>();
         builder.Services.AddSingleton<IProbeService, ProbeService>();
+        builder.Services.AddSingleton<NcSender.Server.Probing.BacklashCompensation>();
         builder.Services.AddSingleton<IJogManager, JogManager>();
         builder.Services.AddSingleton<IBackupService>(sp =>
             new NcSender.Server.Backup.BackupService(

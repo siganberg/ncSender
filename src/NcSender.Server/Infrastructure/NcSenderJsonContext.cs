@@ -143,6 +143,8 @@ namespace NcSender.Server.Infrastructure;
 // API response records (AOT-safe replacements for anonymous types)
 [JsonSerializable(typeof(ApiSuccess))]
 [JsonSerializable(typeof(ProbeStartResponse))]
+[JsonSerializable(typeof(BacklashCompensationResponse))]
+[JsonSerializable(typeof(Dictionary<string, double>))]
 [JsonSerializable(typeof(ApiSuccessMessage))]
 [JsonSerializable(typeof(ApiError))]
 [JsonSerializable(typeof(ToolNumberingRefusalResponse))]

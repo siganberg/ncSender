@@ -29,10 +29,26 @@ public static class ProbeEndpoints
             }
         });
 
+        app.MapGet("/api/probe/backlash-compensation", (BacklashCompensation svc) => Answer(svc.ReadAsync));
+        app.MapPut("/api/probe/backlash-compensation", (Dictionary<string, double> values, BacklashCompensation svc) =>
+            Answer(() => svc.WriteAsync(values)));
+
         app.MapPost("/api/probe/stop", (IProbeService svc) =>
         {
             svc.Stop();
             return Results.Ok(new ApiSuccess(true));
         });
+    }
+
+    private static async Task<IResult> Answer(Func<Task<BacklashCompensationResponse>> run)
+    {
+        try
+        {
+            return Results.Ok(await run());
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.BadRequest(new ApiError(ex.Message));
+        }
     }
 }

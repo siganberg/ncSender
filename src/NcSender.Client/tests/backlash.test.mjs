@@ -8,7 +8,7 @@ const { outputFiles } = await build({
     bundle: true, write: false, format: 'esm', platform: 'node',
     define: { 'process.env.NODE_ENV': '"production"' }
 });
-const { judgeBacklash, summariseBacklash } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { compareBacklash, judgeBacklash, summariseBacklash } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 
 const near = (centre, wobble = 0.004) => Array.from({ length: 10 }, (_, i) => centre + (i % 2 ? wobble : -wobble));
 
@@ -68,4 +68,42 @@ test('other axes and unsteady runs stay out of the summary', () => {
 
 test('small gaps everywhere mean no backlash found', () => {
     assert.equal(summariseBacklash('Y', [run('Y+', -400, 0.01), run('Y-', -100, 0.005)]).state, 'none');
+});
+
+const compensated = (compensation, ...args) => ({ ...run(...args), compensation });
+
+test('a value to write adds back what the controller already compensated for', () => {
+    const c = compareBacklash('X', [compensated(0.1, 'X+', -400, 0.05)], 0.1);
+    assert.equal(c.state, 'change');
+    assert.equal(c.target, 0.15);
+});
+
+test('after writing, old and new runs agree and nothing is left to write', () => {
+    const runs = [compensated(0, 'X+', -400, 0.12), compensated(0.12, 'X+', -400, 0.003)];
+    assert.equal(summariseBacklash('X', runs).state, 'even');
+    assert.equal(compareBacklash('X', runs, 0.12).state, 'match');
+});
+
+test('too much compensation reads below zero, and the target comes down', () => {
+    assert.equal(judgeBacklash('X+', near(-0.08), 0.004, 0.2).verdict, 'over');
+    assert.equal(judgeBacklash('X+', near(-0.08), 0.004).verdict, 'unsteady');
+    assert.equal(compareBacklash('X', [compensated(0.2, 'X+', -400, -0.08)], 0.2).target, 0.12);
+});
+
+test('uneven slack gives the smallest value', () => {
+    const c = compareBacklash('X', [compensated(0, 'X+', -700, 0.05), compensated(0, 'X+', -400, 0.14)], 0);
+    assert.equal(c.target, 0.05);
+    assert.equal(c.smallest, true);
+});
+
+test('no value from runs that disagree, are missing, or show a fault', () => {
+    const state = (...runs) => { const c = compareBacklash('X', runs, 0); assert.equal(c.target, null); return c.state; };
+    assert.equal(state(compensated(0, 'X+', -400, 0.12), compensated(0, 'X-', -370, 0.2)), 'conflict');
+    assert.equal(state(), 'unmeasured');
+    assert.equal(state(compensated(null, 'X+', -400, 0.12)), 'unmeasured');
+    assert.equal(state(compensated(0, 'X+', -400, 1.4)), 'toolarge');
+});
+
+test('no measurable slack switches compensation off', () => {
+    assert.equal(compareBacklash('Y', [compensated(0.1, 'Y+', -400, -0.095)], 0.1).target, 0);
 });

@@ -14,6 +14,8 @@ public record ToolNumberingRefusalResponse(string Error, string Code, int Tool, 
 // === Probing ===
 public record ProbeStartResponse(bool Success, double? MeasuredX, double? MeasuredY,
     IReadOnlyList<double>? BacklashReadings, double? TouchSpread, double? TouchPosition);
+/// <summary>Backlash compensation per axis, mm. Not supported: the firmware has no such settings.</summary>
+public record BacklashCompensationResponse(bool Supported, Dictionary<string, double> Values);
 
 // === ServerBuilder ===
 public record HealthResponse(string Status, string Timestamp);
