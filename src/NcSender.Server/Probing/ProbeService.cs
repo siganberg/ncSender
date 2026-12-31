@@ -45,7 +45,13 @@ public class ProbeService : IProbeService
 
         var measurement = CenterMeasurement.For(commands,
             options is null ? 2 : ProbeCommandGenerator.GetDouble(options, "toolDiameter", 2));
-        Action<string, string?>? onData = measurement is null ? null : (data, _) => { if (data is not null) measurement.OnData(data); };
+        var backlash = BacklashMeasurement.For(commands);
+        Action<string, string?>? onData = measurement is null && backlash is null ? null : (data, _) =>
+        {
+            if (data is null) return;
+            measurement?.OnData(data);
+            backlash?.OnData(data);
+        };
         if (onData is not null) _controller.DataReceived += onData;
 
         _context.State.MachineState.IsProbing = true;
@@ -61,6 +67,7 @@ public class ProbeService : IProbeService
                 var trimmed = cmd.Trim();
                 if (string.IsNullOrWhiteSpace(trimmed)) continue;
                 measurement?.OnCommand(trimmed);
+                backlash?.OnCommand(trimmed);
 
                 var result = await _controller.SendCommandAsync(trimmed, new CommandOptions
                 {
@@ -76,7 +83,7 @@ public class ProbeService : IProbeService
                         $"Probing stopped: the controller rejected '{trimmed}' ({result.ErrorMessage ?? "error"})");
             }
 
-            return measurement?.Result() ?? new ProbeResult();
+            return measurement?.Result() ?? backlash?.Result() ?? new ProbeResult();
         }
         catch (Exception ex)
         {

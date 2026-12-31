@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using NcSender.Core.Models;
 
@@ -40,18 +39,8 @@ internal sealed partial class CenterMeasurement
     /// <summary>A line from the controller; picks up <c>[PRB:x,y,z:1]</c>.</summary>
     public void OnData(string data)
     {
-        var line = data.Trim();
-        if (!line.StartsWith("[PRB:", StringComparison.Ordinal) || !line.EndsWith(']')) return;
-        var body = line[5..^1];
-        var colon = body.LastIndexOf(':');
-        if (colon < 0) return;
-        var coords = body[..colon].Split(',');
-        double[]? probe = null;
-        if (body[(colon + 1)..].Trim() == "1" && coords.Length >= 2 &&
-            double.TryParse(coords[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) &&
-            double.TryParse(coords[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y))
-            probe = [x, y];
-        lock (_lock) _lastProbe = probe;
+        if (!ProbeReport.TryParse(data, out var probe)) return;
+        lock (_lock) _lastProbe = probe is { Length: >= 2 } ? probe : null;
     }
 
     /// <summary>A routine line about to be sent; records the wall it stores.</summary>

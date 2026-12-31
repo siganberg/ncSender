@@ -979,6 +979,7 @@
   <!-- Gate Dialog Host (server-owned safety prompts) -->
   <SetupWizard v-if="showSetupWizard && hasFullControl" @close="onSetupWizardClosed" />
   <AutoZeroAirCalibrationDialog v-if="ncZeroAirCalibrationOpen && hasFullControl" @close="ncZeroAirCalibrationOpen = false" />
+  <BacklashDialog v-if="backlashOpen && hasFullControl" @close="backlashOpen = false" />
   <TipsDialog
     v-if="showTipsDialog && hasFullControl"
     :start-after-id="tipsLastShownId"
@@ -1144,6 +1145,8 @@ import TipsDialog from './components/TipsDialog.vue';
 import SetupWizard from './components/SetupWizard.vue';
 import AutoZeroAirCalibrationDialog from './features/probe/AutoZeroAirCalibrationDialog.vue';
 import { ncZeroAirCalibrationOpen } from './features/probe/nczeroair-calibration';
+import BacklashDialog from './features/probe/BacklashDialog.vue';
+import { backlashOpen } from './features/probe/backlash';
 import ConnectionSetup from './components/ConnectionSetup.vue';
 import UpdateDialog from './components/UpdateDialog.vue';
 import ColorPicker from './components/ColorPicker.vue';

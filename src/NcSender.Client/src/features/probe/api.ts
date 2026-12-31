@@ -38,6 +38,22 @@ export interface ProbeOptions {
  * Start a probing operation
  */
 export async function startProbe(options: ProbeOptions) {
+  return postStart(options);
+}
+
+/** Measure the slack in one axis; the readings are in mm. */
+export async function startBacklash(approach: string): Promise<{ backlashReadings: number[] | null; touchSpread: number | null }> {
+  return postStart({ probeType: 'backlash', probingAxis: approach });
+}
+
+/** Clear an alarm: a soft reset, then the unlock once the controller is back. */
+export async function unlockMachine() {
+  await api.sendCommand('\x18', { meta: { sourceId: 'client' } });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await api.sendCommand('$X', { meta: { sourceId: 'client' } });
+}
+
+async function postStart(options: object) {
   const response = await fetch(`${api.baseUrl}/api/probe/start`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

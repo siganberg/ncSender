@@ -665,6 +665,7 @@
         <footer class="probe-main__footer">
           <span v-if="startError" class="probe-main__error" role="alert">{{ startError }}</span>
           <button v-if="probeType === 'nczeroair'" type="button" class="probe-dialog__btn probe-dialog__btn--primary probe-main__calibrate" :disabled="isProbing" @click="ncZeroAirCalibrationOpen = true">Calibrate probe</button>
+          <button v-if="probeType === '3d-probe'" type="button" class="probe-dialog__btn probe-dialog__btn--primary probe-main__calibrate" :disabled="isProbing" @click="backlashOpen = true">Check backlash</button>
           <button @click="handleStartProbe" class="probe-dialog__btn probe-dialog__btn--primary" :disabled="isPrimaryActionDisabled">{{ primaryButtonLabel }}</button>
         </footer>
       </section>
@@ -690,8 +691,9 @@ import StepControl from '../jog/StepControl.vue';
 import JogControls from '../jog/JogControls.vue';
 import { api } from '../../lib/api.js';
 import { updateSettings } from '../../lib/settings-store.js';
-import { startProbe as startProbeOperation, stopProbe } from './api';
+import { startProbe as startProbeOperation, stopProbe, unlockMachine } from './api';
 import { ncZeroAirCalibrationOpen } from './nczeroair-calibration';
+import { backlashOpen } from './backlash';
 import { useAppStore } from '../../composables/use-app-store';
 import {
   mmToInches, inchesToMm, mmPerMinToInPerMin, inPerMinToMmPerMin,
@@ -1895,12 +1897,7 @@ const removeStandardBlockDiameter = async (diameter: number) => {
 const handleStartProbe = async () => {
   if (isAlarmState.value) {
     try {
-      // Send soft-reset first
-      await api.sendCommand('\x18', { meta: { sourceId: 'client' } });
-      // Wait 500ms for controller to process soft-reset
-      await new Promise(resolve => setTimeout(resolve, 500));
-      // Then send unlock to clear alarm state
-      await api.sendCommand('$X', { meta: { sourceId: 'client' } });
+      await unlockMachine();
     } catch (error) {
       console.error('[Probe] Failed to unlock machine from probe dialog:', error);
     }

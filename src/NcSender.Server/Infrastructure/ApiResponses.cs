@@ -12,7 +12,8 @@ public record ApiError(string Error);
 public record ToolNumberingRefusalResponse(string Error, string Code, int Tool, string? Name);
 
 // === Probing ===
-public record ProbeStartResponse(bool Success, double? MeasuredX, double? MeasuredY);
+public record ProbeStartResponse(bool Success, double? MeasuredX, double? MeasuredY,
+    IReadOnlyList<double>? BacklashReadings, double? TouchSpread);
 
 // === ServerBuilder ===
 public record HealthResponse(string Status, string Timestamp);
