@@ -21,8 +21,8 @@
           :top-label="shared('topView')"
           @progress="progress = $event"
         />
-        <div class="aza__badge" :class="{ 'is-hit': probeActive || progress.touching }">
-          <i></i>{{ probeActive || progress.touching ? shared('touching') : shared('ready') }}
+        <div class="aza__badge" :class="{ 'is-hit': probeActive }">
+          <i></i>{{ probeActive ? shared('touching') : shared('ready') }}
         </div>
         <!-- The connection test switch, by the light it is about. -->
         <div class="aza__extras"><slot name="extras"></slot></div>
@@ -134,7 +134,7 @@ const shared = useAutoZeroAirText();
 const AXES: BzAxis[] = ['XYZ', 'XY', 'Z', 'X', 'Y'];
 const SHARED_STEPS = ['wallX', 'wallY', 'top', 'edgeOnly'];
 const figure = ref<InstanceType<typeof BitZeroFigure> | null>(null);
-const progress = ref({ step: -1, done: false, touching: false });
+const progress = ref({ step: -1, done: false });
 
 // The dialog can arrive on an axis this probe has no routine for.
 const axis = computed<BzAxis>(() => (AXES.includes(props.axis as BzAxis) ? props.axis as BzAxis : 'XYZ'));

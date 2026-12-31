@@ -22,8 +22,8 @@
           :top-label="tr('topView')"
           @progress="progress = $event"
         />
-        <div class="aza__badge" :class="{ 'is-hit': probeActive || progress.touching }">
-          <i></i>{{ probeActive || progress.touching ? tr('touching') : tr('ready') }}
+        <div class="aza__badge" :class="{ 'is-hit': probeActive }">
+          <i></i>{{ probeActive ? tr('touching') : tr('ready') }}
         </div>
         <!-- The connection test switch, by the light it is about. -->
         <div class="aza__extras"><slot name="extras"></slot></div>
@@ -129,7 +129,7 @@ defineOptions({ inheritAttrs: false });
 const tr = useStandardBlockText();
 const AXES: SbAxis[] = ['XYZ', 'XY', 'Z', 'X', 'Y'];
 const figure = ref<InstanceType<typeof StandardBlockFigure> | null>(null);
-const progress = ref({ step: -1, done: false, touching: false });
+const progress = ref({ step: -1, done: false });
 
 // The dialog can arrive on an axis this block has no routine for.
 const axis = computed<SbAxis>(() => (AXES.includes(props.axis as SbAxis) ? props.axis as SbAxis : 'XYZ'));

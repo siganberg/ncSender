@@ -19,8 +19,8 @@
           :label="tr('pictureLabel')"
           @progress="progress = $event"
         />
-        <div class="aza__badge" :class="{ 'is-hit': probeActive || progress.touching }">
-          <i></i>{{ probeActive || progress.touching ? tr('touching') : tr('ready') }}
+        <div class="aza__badge" :class="{ 'is-hit': probeActive }">
+          <i></i>{{ probeActive ? tr('touching') : tr('ready') }}
         </div>
         <!-- The connection test switch, by the light it is about. -->
         <div class="aza__extras"><slot name="extras"></slot></div>
@@ -74,7 +74,7 @@ defineOptions({ inheritAttrs: false });
 
 const tr = useToolSetterText();
 const figure = ref<InstanceType<typeof ToolSetterFigure> | null>(null);
-const progress = ref({ step: -1, done: false, touching: false });
+const progress = ref({ step: -1, done: false });
 // The picture always shows the same bit, thick enough to read.
 const pictureBit = 6;
 const routine = buildToolSetterRoutine();

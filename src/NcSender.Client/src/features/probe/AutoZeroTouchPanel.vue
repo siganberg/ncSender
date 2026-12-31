@@ -23,8 +23,8 @@
           :top-label="tr('topView')"
           @progress="progress = $event"
         />
-        <div class="aza__badge" :class="{ 'is-hit': probeActive || progress.touching }">
-          <i></i>{{ probeActive || progress.touching ? tr('touching') : tr('ready') }}
+        <div class="aza__badge" :class="{ 'is-hit': probeActive }">
+          <i></i>{{ probeActive ? tr('touching') : tr('ready') }}
         </div>
         <!-- The connection test switch, by the light it is about. -->
         <div class="aza__extras"><slot name="extras"></slot></div>
@@ -135,7 +135,7 @@ defineOptions({ inheritAttrs: false });
 const tr = useAutoZeroTouchText();
 const AXES: AztAxis[] = ['XYZ', 'XY', 'Z', 'X', 'Y'];
 const figure = ref<InstanceType<typeof AutoZeroTouchFigure> | null>(null);
-const progress = ref({ step: -1, done: false, touching: false });
+const progress = ref({ step: -1, done: false });
 
 // The dialog can arrive on an axis this plate has no routine for.
 const axis = computed<AztAxis>(() => (AXES.includes(props.axis as AztAxis) ? props.axis as AztAxis : 'XYZ'));

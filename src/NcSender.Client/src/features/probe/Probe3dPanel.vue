@@ -22,8 +22,8 @@
           :top-label="shared('topView')"
           @progress="progress = $event"
         />
-        <div class="aza__badge" :class="{ 'is-hit': probeActive || progress.touching }">
-          <i></i>{{ probeActive || progress.touching ? shared('touching') : shared('ready') }}
+        <div class="aza__badge" :class="{ 'is-hit': probeActive }">
+          <i></i>{{ probeActive ? shared('touching') : shared('ready') }}
         </div>
         <div class="aza__extras"><slot name="extras"></slot></div>
         <div class="aza__done" :class="{ 'is-on': progress.done }">{{ measureOnly ? tr('measured', { what: setsAll }) : shared('zeroSet', { what: setsAll }) }}</div>
@@ -136,7 +136,7 @@ const tr = useProbe3dText();
 const shared = useAutoZeroAirText();
 const EDGES: P3dAxis[] = ['XYZ', 'XY', 'Z', 'X', 'Y'];
 const figure = ref<InstanceType<typeof Probe3dFigure> | null>(null);
-const progress = ref({ step: -1, done: false, touching: false });
+const progress = ref({ step: -1, done: false });
 
 const axis = computed<P3dAxis>(() => (isProbe3dAxis(props.axis) ? props.axis : 'XYZ'));
 const edgeIndex = computed(() => EDGES.indexOf(axis.value));
