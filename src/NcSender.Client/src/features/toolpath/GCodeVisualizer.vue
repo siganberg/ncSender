@@ -365,7 +365,7 @@
            alarm moves above it: centred over the probe dialog, and a slim bar
            at the top for the rest, since clearing an alarm can mean changing
            a setting in the dialog underneath. -->
-      <Teleport to="body" :disabled="!isAnyDialogOpen">
+      <Teleport to="body" :disabled="alarmPlacement === 'card'">
         <div class="visualizer-dialog" :class="alarmPlacementClass" v-if="alarmMessage">
           <div class="visualizer-dialog__panel alarm-message-warning" role="alertdialog" aria-live="assertive">
             <h3 class="visualizer-dialog__title">{{ alarmHelp ? alarmHelp.title : 'Alarm' }}</h3>
@@ -866,6 +866,7 @@
 import UnitInput from '@/components/UnitInput.vue';
 import { ref, computed, onMounted, onUnmounted, watch, nextTick, reactive } from 'vue';
 import { getAlarmHelp } from '@/lib/alarm-help';
+import { getAlarmPlacement } from '@/lib/alarm-placement';
 import { isAnyDialogOpen } from '@/composables/useOpenDialogs';
 import * as THREE from 'three';
 import GCodeVisualizer from './visualizer/gcode-visualizer.js';
@@ -1321,11 +1322,12 @@ const autoFitMode = ref(false); // Auto-fit mode - off by default
 const toolPathColors = ref<{ number: number; color: number; visible: boolean }[]>([]); // Tool colors for legend
 const showFileManager = ref(false);
 const showProbeDialog = ref(false);
-const alarmPlacementClass = computed(() => {
-  if (showProbeDialog.value) return 'visualizer-dialog--over-probe';
-  if (!isAnyDialogOpen.value) return '';
-  return unlockBlocked.value ? 'visualizer-dialog--bar visualizer-dialog--bar-blocked' : 'visualizer-dialog--bar';
-});
+const alarmPlacement = computed(() => getAlarmPlacement(showProbeDialog.value, isAnyDialogOpen.value));
+const alarmPlacementClass = computed(() => ({
+  'visualizer-dialog--over-probe': alarmPlacement.value === 'over-probe',
+  'visualizer-dialog--bar': alarmPlacement.value === 'bar',
+  'visualizer-dialog--bar-blocked': alarmPlacement.value === 'bar' && unlockBlocked.value,
+}));
 const showStartFromLineDialog = ref(false);
 const startFromLineInitial = ref(1);
 
