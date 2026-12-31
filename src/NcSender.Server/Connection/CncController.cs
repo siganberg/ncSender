@@ -1659,6 +1659,8 @@ public partial class CncController : ICncController
 
         var prevStatus = _lastStatus.Status;
         var hasFsField = false;
+        var hasOverrides = false;
+        var hasAccessories = false;
 
         // Reset Pn each report — grblHAL omits it when no pins are active, so
         // absence genuinely means "nothing triggered".
@@ -1698,6 +1700,7 @@ public partial class CncController : ICncController
             switch (key)
             {
                 case "Ov":
+                    hasOverrides = true;
                     var ovParts = value.Split(',');
                     if (ovParts.Length >= 3)
                     {
@@ -1735,6 +1738,7 @@ public partial class CncController : ICncController
                     break;
 
                 case "A":
+                    hasAccessories = true;
                     if (!string.IsNullOrEmpty(value))
                     {
                         _lastStatus.SpindleActive = value.Contains('S') || value.Contains('C');
@@ -1790,6 +1794,15 @@ public partial class CncController : ICncController
                         _lastStatus.Ln = ln;
                     break;
             }
+        }
+
+        // A report with overrides always lists the accessories that are on, so
+        // no A: there means all off. A soft reset (Stop) switches the coolant
+        // off and says so in no other way.
+        if (hasOverrides && !hasAccessories)
+        {
+            _lastStatus.FloodCoolant = false;
+            _lastStatus.MistCoolant = false;
         }
 
         // Delegate Pn normalization to protocol handler (probe/TLS mapping)
