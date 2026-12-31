@@ -40,3 +40,62 @@ export function judgeBacklash(approach: Approach, readings: number[], touchSprea
     verdict: unsteady ? 'unsteady' : slack < PROBE_PLAY ? 'none' : 'slack',
   };
 }
+
+/** A measurement as it is saved (probe.backlash.runs); lengths in mm, `at` in machine coordinates. */
+export interface BacklashRun {
+  id: string;
+  approach: Approach;
+  at: number;
+  date: string;
+  note: string;
+  readings: number[];
+  touchSpread: number;
+}
+
+export const MAX_RUNS = 60;
+export const SUGGESTED_PLACES = 3;
+/** Touches closer than this along the axis are the same spot, mm. */
+const SAME_SPOT = 5;
+/** Touches closer than this are one place on the axis: the two sides of a block, say. */
+const SAME_PLACE = 50;
+
+export interface BacklashSummary {
+  axis: BacklashAxis;
+  /** none: nothing found. even: alike everywhere. The others say what disagrees. */
+  state: 'none' | 'even' | 'uneven' | 'directions' | 'repeats';
+  places: number;
+  runs: number;
+  min: number;
+  max: number;
+  /** Where the slack was largest, machine mm. */
+  maxAt: number;
+}
+
+const differ = (a: number, b: number) => Math.abs(a - b) > Math.max(PROBE_PLAY, Math.min(a, b) / 4);
+
+/** What an axis's runs say together. Unsteady runs don't count; null when none is left. */
+export function summariseBacklash(axis: BacklashAxis, runs: BacklashRun[]): BacklashSummary | null {
+  const good = runs.flatMap((run) => {
+    const result = judgeBacklash(run.approach, run.readings, run.touchSpread);
+    return result && result.axis === axis && result.verdict !== 'unsteady'
+      ? [{ approach: run.approach, at: run.at, slack: result.slack }] : [];
+  }).sort((a, b) => a.at - b.at);
+  if (!good.length) return null;
+
+  let places = 1;
+  let from = good[0].at;
+  for (const { at } of good) if (at - from > SAME_PLACE) { places++; from = at; }
+
+  const low = good.reduce((a, b) => (b.slack < a.slack ? b : a));
+  const high = good.reduce((a, b) => (b.slack > a.slack ? b : a));
+  const clash = (test: (a: typeof low, b: typeof low) => boolean) =>
+    good.some((a, i) => good.slice(i + 1).some((b) => differ(a.slack, b.slack) && test(a, b)));
+  const apart = (a: typeof low, b: typeof low) => Math.abs(a.at - b.at);
+
+  const state = clash((a, b) => a.approach === b.approach && apart(a, b) <= SAME_SPOT) ? 'repeats'
+    : clash((a, b) => a.approach !== b.approach && apart(a, b) <= SAME_PLACE) ? 'directions'
+    : differ(low.slack, high.slack) ? 'uneven'
+    : high.slack < PROBE_PLAY ? 'none'
+    : 'even';
+  return { axis, state, places, runs: good.length, min: low.slack, max: high.slack, maxAt: high.at };
+}

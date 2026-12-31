@@ -17,7 +17,7 @@ public static class ProbeEndpoints
             {
                 var result = await svc.StartAsync(request.Options ?? request.ExtensionData, request.Commands);
                 return Results.Ok(new ProbeStartResponse(true, result.MeasuredX, result.MeasuredY,
-                    result.BacklashReadings, result.TouchSpread));
+                    result.BacklashReadings, result.TouchSpread, result.TouchPosition));
             }
             catch (InvalidOperationException ex)
             {

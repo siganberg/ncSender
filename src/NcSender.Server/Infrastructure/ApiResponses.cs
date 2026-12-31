@@ -13,7 +13,7 @@ public record ToolNumberingRefusalResponse(string Error, string Code, int Tool, 
 
 // === Probing ===
 public record ProbeStartResponse(bool Success, double? MeasuredX, double? MeasuredY,
-    IReadOnlyList<double>? BacklashReadings, double? TouchSpread);
+    IReadOnlyList<double>? BacklashReadings, double? TouchSpread, double? TouchPosition);
 
 // === ServerBuilder ===
 public record HealthResponse(string Status, string Timestamp);

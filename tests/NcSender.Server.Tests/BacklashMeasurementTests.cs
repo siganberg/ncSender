@@ -93,6 +93,7 @@ public class BacklashMeasurementTests
         Assert.Equal(BacklashStrategy.Cycles, result.BacklashReadings!.Count);
         Assert.All(result.BacklashReadings, r => Assert.Equal(slack, r, 3));
         Assert.Equal(0, result.TouchSpread!.Value, 3);
+        Assert.Equal((5 + slack) * (approach[1] == '-' ? -1 : 1), result.TouchPosition!.Value, 3);
         Assert.InRange(machine.Deepest, 0, 0.201);
         Assert.True(machine.End < 5 - 4, "parks clear of the surface");
     }

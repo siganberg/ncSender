@@ -42,7 +42,7 @@ export async function startProbe(options: ProbeOptions) {
 }
 
 /** Measure the slack in one axis; the readings are in mm. */
-export async function startBacklash(approach: string): Promise<{ backlashReadings: number[] | null; touchSpread: number | null }> {
+export async function startBacklash(approach: string): Promise<{ backlashReadings: number[] | null; touchSpread: number | null; touchPosition: number | null }> {
   return postStart({ probeType: 'backlash', probingAxis: approach });
 }
 

@@ -26,4 +26,6 @@ public class ProbeResult
     public IReadOnlyList<double>? BacklashReadings { get; set; }
     /// <summary>How far apart a backlash run's touches of the one surface were, mm.</summary>
     public double? TouchSpread { get; set; }
+    /// <summary>Where on its axis a backlash run touched, machine mm.</summary>
+    public double? TouchPosition { get; set; }
 }

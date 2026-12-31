@@ -44,23 +44,37 @@
         </section>
 
         <section class="bkl__results">
-          <span class="bkl__lbl">Results</span>
-          <p v-if="!results.length" class="bkl__empty">Nothing measured yet. One run takes about half a minute.</p>
-          <article v-for="r in results" :key="r.approach" class="bkl__card" :class="`is-${r.verdict}`">
-            <div class="bkl__card-top">
-              <strong>{{ r.axis }}</strong><small>touched in {{ r.approach }}</small>
-              <span v-if="r.verdict === 'slack'" class="bkl__value">{{ fmt(r.slack) }} {{ unit }}</span>
+          <div class="bkl__results-head">
+            <span class="bkl__lbl">Results</span>
+            <button v-if="runs.length" type="button" class="bkl__link" :disabled="busy" @click="clearAll">{{ confirmClear ? 'Delete all measurements?' : 'Delete all' }}</button>
+          </div>
+          <p v-if="!runs.length" class="bkl__empty">Nothing measured yet. One run takes about half a minute.</p>
+
+          <template v-for="group in groups" :key="group.axis">
+            <div v-if="group.summary" class="bkl__sum">
+              <strong>{{ group.axis }} axis</strong>
+              <p>{{ describe(group.summary) }}</p>
+              <p v-if="group.axis !== 'Z' && group.summary.places < SUGGESTED_PLACES" class="bkl__note">Optional: slack can change along an axis. For a fuller picture, also measure near each end and in the middle.</p>
+              <p v-if="group.axis === 'Z'" class="bkl__note">Z often reads near zero, because gravity takes up the slack.</p>
             </div>
-            <p v-if="r.verdict === 'slack'">Slack in this axis, with the probe's own play included.</p>
-            <p v-else-if="r.verdict === 'none'">No backlash found. The reading, {{ fmt(r.slack) }} {{ unit }}, is too small to tell from the probe's own play.</p>
-            <p v-else>The readings differ too much to trust. Check that the probe, the surface and the spindle mount are tight, then measure again.</p>
-            <div class="bkl__dots" role="img" :aria-label="`Readings: ${r.readings.map(fmt).join(', ')} ${unit}`">
-              <i v-for="(v, i) in r.readings" :key="i" :style="{ left: `${dotAt(r, v)}%` }"></i>
-            </div>
-            <small>{{ r.readings.length }} readings, {{ fmt(Math.min(...r.readings)) }} to {{ fmt(Math.max(...r.readings)) }} {{ unit }}</small>
-          </article>
-          <p v-if="results.some((r) => r.verdict === 'slack')" class="bkl__note">Look for a mechanical cause first: a loose belt, nut, coupling or bearing. Software compensation can correct position, but cutting forces still move a loose axis.</p>
-          <p v-if="results.some((r) => r.axis === 'Z')" class="bkl__note">Z often reads near zero, because gravity takes up the slack.</p>
+            <article v-for="{ run, result } in group.items" :key="run.id" class="bkl__card" :class="`is-${result.verdict}`">
+              <div class="bkl__card-top">
+                <strong>{{ label(run.approach) }}</strong>
+                <small>at machine {{ group.axis }} {{ fmtPlace(run.at) }} {{ unit }} · {{ when(run.date) }}</small>
+                <span v-if="result.verdict !== 'unsteady'" class="bkl__value">{{ fmt(result.slack) }} {{ unit }}</span>
+                <button type="button" class="bkl__del" :disabled="busy" :aria-label="`Delete the ${run.approach} measurement at ${fmtPlace(run.at)} ${unit}`" title="Delete" @click="remove(run.id)">×</button>
+              </div>
+              <p v-if="result.verdict === 'none'">Too small to tell from the probe's own play.</p>
+              <p v-else-if="result.verdict === 'unsteady'">The readings differ too much to trust, so this run is left out of the summary. Check that the probe, the surface and the spindle mount are tight.</p>
+              <div class="bkl__dots" role="img" :aria-label="`Readings: ${run.readings.map(fmt).join(', ')} ${unit}`">
+                <i v-for="(v, i) in run.readings" :key="i" :style="{ left: `${dotAt(run.readings, v)}%` }"></i>
+              </div>
+              <small>{{ run.readings.length }} readings, {{ fmt(Math.min(...run.readings)) }} to {{ fmt(Math.max(...run.readings)) }} {{ unit }}</small>
+              <input class="bkl__noteinput" type="text" maxlength="120" placeholder="Add a note (optional)" :aria-label="`Note for the ${run.approach} measurement at ${fmtPlace(run.at)} ${unit}`" :value="run.note" @change="setNote(run.id, ($event.target as HTMLInputElement).value)">
+            </article>
+          </template>
+
+          <p v-if="groups.some((g) => g.summary && g.summary.state !== 'none')" class="bkl__note">Look for a mechanical cause first: a loose belt, nut, coupling or bearing. Software compensation can correct position, but cutting forces still move a loose axis.</p>
         </section>
       </div>
 
@@ -76,21 +90,26 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import Dialog from '@/components/Dialog.vue';
 import SegmentedSlider from '@/components/SegmentedSlider.vue';
 import StepControl from '../jog/StepControl.vue';
 import JogControls from '../jog/JogControls.vue';
 import { useAppStore } from '@/composables/use-app-store';
 import { mmToInches } from '@/lib/units';
-import { startBacklash, stopProbe, unlockMachine } from './api';
+import { api, startBacklash, stopProbe, unlockMachine } from './api';
+import { updateSettings } from '@/lib/settings-store.js';
 import { probeLight, useConnectionTest } from './connection-test';
-import { APPROACHES, judgeBacklash, type Approach, type BacklashResult } from './backlash';
+import {
+  APPROACHES, MAX_RUNS, SUGGESTED_PLACES, judgeBacklash, summariseBacklash,
+  type Approach, type BacklashAxis, type BacklashRun, type BacklashSummary,
+} from './backlash';
 
 const emit = defineEmits<{ (e: 'close'): void }>();
 const store = useAppStore();
 
-const OPTIONS = APPROACHES.map((value) => ({ value, label: value.replace('-', '−') }));
+const label = (way: Approach) => way.replace('-', '−');
+const OPTIONS = APPROACHES.map((value) => ({ value, label: label(value) }));
 const PLACE: Record<Approach, string> = {
   'X+': 'its left side, below the top',
   'X-': 'its right side, below the top',
@@ -106,6 +125,8 @@ const jogFeedRate = ref(1000);
 const imperial = computed(() => store.unitsPreference.value === 'imperial');
 const unit = computed(() => (imperial.value ? 'in' : 'mm'));
 const fmt = (mm: number) => (imperial.value ? mmToInches(mm).toFixed(4) : mm.toFixed(3));
+const fmtPlace = (mm: number) => (imperial.value ? mmToInches(mm).toFixed(2) : mm.toFixed(1));
+const when = (date: string) => new Date(date).toLocaleDateString();
 
 /* A probe that has power but no signal looks fine until it is driven into the part. */
 const probeActive = computed(() => (store.status.Pn || '').includes('P'));
@@ -123,19 +144,65 @@ const blocked = computed(() => (test.value === 'waiting' ? 'Waiting for probe to
   : ''));
 
 const error = ref('');
-const results = ref<BacklashResult[]>([]);
+
+/* ---- Measurements, kept in the settings so a note still means something next month ---- */
+const runs = ref<BacklashRun[]>([]);
+const groups = computed(() => (['X', 'Y', 'Z'] as BacklashAxis[]).map((axis) => ({
+  axis,
+  summary: summariseBacklash(axis, runs.value),
+  items: runs.value.filter((run) => run.approach[0] === axis).sort((a, b) => a.at - b.at)
+    .map((run) => ({ run, result: judgeBacklash(run.approach, run.readings, run.touchSpread)! })),
+})).filter((group) => group.items.length));
+
+const describe = (s: BacklashSummary) => {
+  const range = `${fmt(s.min)} to ${fmt(s.max)} ${unit.value}`;
+  switch (s.state) {
+    case 'none': return 'No backlash found.';
+    case 'even': return s.runs === 1 ? `Slack of ${fmt(s.max)} ${unit.value}.`
+      : `Even slack in ${s.runs} runs: ${range}.`;
+    case 'uneven': return `Uneven slack: ${range}, largest at machine ${s.axis} ${fmtPlace(s.maxAt)}. That can be a sign of wear there.`;
+    case 'directions': return `The two directions disagree (${range}). Slack is the same both ways, so check the probe and that the block is clamped.`;
+    case 'repeats': return `Runs at the same spot disagree (${range}). If you adjusted the machine in between, delete the older run. If not, check that the probe, the block and the spindle mount are tight.`;
+  }
+};
+
+const save = async (next: BacklashRun[]) => {
+  runs.value = next;
+  try {
+    await updateSettings({ probe: { backlash: { runs: next } } });
+  } catch (e) {
+    error.value = `Not saved: ${e instanceof Error ? e.message : String(e)}`;
+  }
+};
+const setNote = (id: string, note: string) => save(runs.value.map((run) => (run.id === id ? { ...run, note: note.trim() } : run)));
+const remove = (id: string) => save(runs.value.filter((run) => run.id !== id));
+
+const confirmClear = ref(false);
+const clearAll = () => {
+  if (confirmClear.value) save([]);
+  confirmClear.value = !confirmClear.value;
+};
+
+onMounted(async () => {
+  try {
+    const saved = (await api.getSettings())?.probe?.backlash?.runs;
+    if (Array.isArray(saved)) runs.value = saved.filter((run) => APPROACHES.includes(run?.approach) && judgeBacklash(run.approach, run.readings ?? [], run.touchSpread));
+  } catch (e) {
+    console.error('[Backlash] Failed to load the saved measurements', e);
+  }
+});
 
 const measure = async () => {
   const way = approach.value;
   running.value = true;
   error.value = '';
-  results.value = results.value.filter((r) => r.approach !== way);
+  confirmClear.value = false;
   try {
-    const { backlashReadings, touchSpread } = await startBacklash(way);
-    const result = judgeBacklash(way, backlashReadings ?? [], touchSpread ?? 0);
-    if (!result) throw new Error('Too few readings. Measure again.');
-    results.value = [...results.value, result]
-      .sort((a, b) => APPROACHES.indexOf(a.approach) - APPROACHES.indexOf(b.approach));
+    const { backlashReadings, touchSpread, touchPosition } = await startBacklash(way);
+    const readings = backlashReadings ?? [];
+    if (touchPosition == null || !judgeBacklash(way, readings, touchSpread ?? 0)) throw new Error('Too few readings. Measure again.');
+    const date = new Date().toISOString();
+    await save([...runs.value, { id: date, approach: way, at: touchPosition, date, note: '', readings, touchSpread: touchSpread ?? 0 }].slice(-MAX_RUNS));
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     error.value = message.includes('ALARM:5') ? 'No touch was reported. Move closer, and check that the probe is plugged fully in.' : message;
@@ -165,8 +232,8 @@ const unlock = async () => {
 
 const close = () => { if (!busy.value) emit('close'); };
 
-const dotAt = (r: BacklashResult, v: number) => {
-  const top = Math.max(0.05, ...r.readings) * 1.1;
+const dotAt = (readings: number[], v: number) => {
+  const top = Math.max(0.05, ...readings) * 1.1;
   return Math.min(100, Math.max(0, (v / top) * 100));
 };
 </script>
@@ -203,9 +270,15 @@ const dotAt = (r: BacklashResult, v: number) => {
 .bkl__card.is-unsteady { border-left-color: #e45858; }
 .bkl__card p { margin: 4px 0 8px; font-size: 14px; }
 .bkl__card small { color: var(--color-text-secondary); }
+.bkl__results-head { display: flex; justify-content: space-between; align-items: baseline; }
+.bkl__link { border: 0; background: none; color: var(--color-text-secondary); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.bkl__sum p { margin: 2px 0 0; font-size: 14px; }
+.bkl__del { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--color-text-secondary); font-size: 20px; line-height: 1; cursor: pointer; }
+.bkl__noteinput { width: 100%; height: 38px; margin-top: 8px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-muted); color: var(--color-text-primary); font: inherit; font-size: 14px; }
 .bkl__card-top { display: flex; align-items: baseline; gap: 8px; }
 .bkl__card-top strong { font-size: 18px; }
-.bkl__value { margin-left: auto; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bkl__card-top small { flex: 1 1 auto; }
+.bkl__value { font-size: 20px; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
 .bkl__dots { position: relative; height: 14px; margin: 0 6px 4px; border-bottom: 1px solid var(--color-border); }
 .bkl__dots i { position: absolute; bottom: 2px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--color-accent); opacity: 0.6; }
 

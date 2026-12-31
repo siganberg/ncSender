@@ -71,7 +71,8 @@ internal sealed class BacklashMeasurement
             return new ProbeResult
             {
                 BacklashReadings = [.. _readings],
-                TouchSpread = _touches.Count > 0 ? Math.Round(_touches.Max() - _touches.Min(), 4) : null
+                TouchSpread = _touches.Count > 0 ? Math.Round(_touches.Max() - _touches.Min(), 4) : null,
+                TouchPosition = _touches.Count > 0 ? Math.Round(_touches.Average(), 3) : null
             };
     }
 }
