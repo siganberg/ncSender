@@ -361,10 +361,12 @@
 
       <!-- Alarm: a dialog scoped to the visualizer card (centred in it, no
            full-screen scrim), styled like the app's dialogs rather than a
-           glowing banner. The probe dialog covers this card, so while it is
-           open the alarm moves on top of it. -->
-      <Teleport to="body" :disabled="!showProbeDialog">
-        <div class="visualizer-dialog" :class="{ 'visualizer-dialog--over-probe': showProbeDialog }" v-if="alarmMessage">
+           glowing banner. Dialogs cover this card, so while one is open the
+           alarm moves above it: centred over the probe dialog, and a slim bar
+           at the top for the rest, since clearing an alarm can mean changing
+           a setting in the dialog underneath. -->
+      <Teleport to="body" :disabled="!isAnyDialogOpen">
+        <div class="visualizer-dialog" :class="alarmPlacementClass" v-if="alarmMessage">
           <div class="visualizer-dialog__panel alarm-message-warning" role="alertdialog" aria-live="assertive">
             <h3 class="visualizer-dialog__title">{{ alarmHelp ? alarmHelp.title : 'Alarm' }}</h3>
             <div class="visualizer-dialog__content alarm-message-body">
@@ -864,6 +866,7 @@
 import UnitInput from '@/components/UnitInput.vue';
 import { ref, computed, onMounted, onUnmounted, watch, nextTick, reactive } from 'vue';
 import { getAlarmHelp } from '@/lib/alarm-help';
+import { isAnyDialogOpen } from '@/composables/useOpenDialogs';
 import * as THREE from 'three';
 import GCodeVisualizer from './visualizer/gcode-visualizer.js';
 import { createGridLines, createGridTickLabels, createWorkspaceOutline, createSideViewGrid, createCoordinateAxes, createDynamicAxisLabels, createHomeIndicator, setHomeIndicatorOpacity, getOverlayOpacity, generateCuttingPointer } from './visualizer/helpers.js';
@@ -1318,6 +1321,11 @@ const autoFitMode = ref(false); // Auto-fit mode - off by default
 const toolPathColors = ref<{ number: number; color: number; visible: boolean }[]>([]); // Tool colors for legend
 const showFileManager = ref(false);
 const showProbeDialog = ref(false);
+const alarmPlacementClass = computed(() => {
+  if (showProbeDialog.value) return 'visualizer-dialog--over-probe';
+  if (!isAnyDialogOpen.value) return '';
+  return unlockBlocked.value ? 'visualizer-dialog--bar visualizer-dialog--bar-blocked' : 'visualizer-dialog--bar';
+});
 const showStartFromLineDialog = ref(false);
 const startFromLineInitial = ref(1);
 
@@ -7400,6 +7408,35 @@ body.theme-light .dot--rapid {
   gap: var(--gap-sm, 10px);
   margin-top: var(--gap-sm, 8px);
 }
+
+/* Bar above every dialog, gate dialogs included. */
+.visualizer-dialog--bar {
+  position: fixed;
+  inset: 8px 0 auto;
+  z-index: 10100;
+  padding: 0 8px;
+}
+.visualizer-dialog--bar .visualizer-dialog__panel {
+  flex-direction: row;
+  align-items: center;
+  width: min(900px, 100%);
+  padding: 8px 12px 8px 16px;
+  border-color: #ff6b6b;
+}
+.visualizer-dialog--bar .visualizer-dialog__title {
+  flex: 0 0 auto;
+  max-width: 200px;
+  font-size: 0.95rem;
+  text-align: left;
+}
+.visualizer-dialog--bar .visualizer-dialog__content { flex: 1 1 auto; min-width: 0; }
+.visualizer-dialog--bar .visualizer-dialog__message { font-size: 0.8rem; line-height: 1.35; }
+.visualizer-dialog--bar .visualizer-dialog__blocked { flex: 1 1 auto; margin: 0; padding: 0; background: none; font-size: 0.8rem; line-height: 1.35; }
+.visualizer-dialog--bar .visualizer-dialog__actions { flex: 0 0 auto; margin: 0; }
+.visualizer-dialog--bar .visualizer-dialog__icon,
+.visualizer-dialog--bar .visualizer-dialog__detail,
+.visualizer-dialog--bar-blocked .visualizer-dialog__content { display: none; }
+.visualizer-dialog--bar .alarm-unlock-btn { padding: 8px 16px; font-size: 0.85rem; white-space: nowrap; }
 
 .alarm-unlock-btn {
   display: flex;

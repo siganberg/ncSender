@@ -29,6 +29,7 @@
 
 <script setup>
 import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
+import { trackOpenDialog } from '@/composables/useOpenDialogs';
 
 const props = defineProps({
   isOpen: {
@@ -46,6 +47,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['close']);
+trackOpenDialog(() => props.isOpen);
 const modalContent = ref(null);
 
 const handleOverlayClick = () => {
