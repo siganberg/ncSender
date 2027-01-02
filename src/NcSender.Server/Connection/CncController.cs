@@ -89,6 +89,9 @@ public partial class CncController : ICncController
     private bool _isVerifying;
     private bool _hasReceivedFirstStatus;
     private bool _hasReceivedGreeting;
+    // Any line at all since the port opened.
+    private volatile bool _heardSinceOpen;
+    internal const int SilentPortResendMs = 1000;
     private string? _greetingMessage;
     private CancellationTokenSource? _verificationCts;
     private string? _rawStatusData;
@@ -275,6 +278,7 @@ public partial class CncController : ICncController
 
     private void OnConnectionEstablished(string type)
     {
+        _heardSinceOpen = false;
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (now - _lastConnectionOpenLog > ConnectionErrorThrottleMs)
         {
@@ -317,7 +321,18 @@ public partial class CncController : ICncController
         {
             try
             {
-                await Task.Delay(15000, cts.Token);
+                // A controller on native USB can drop its greeting when the
+                // soft-reset lands in the first milliseconds after the port
+                // opens (grblHAL on a Teensy only writes to a host that has
+                // held DTR for 15 ms). It then stays silent for good, so a
+                // port that has said nothing gets the soft-reset once more.
+                await Task.Delay(SilentPortResendMs, cts.Token);
+                if (_isVerifying && !_hasReceivedGreeting && !_heardSinceOpen)
+                {
+                    _logger.LogInformation("Nothing heard after the soft-reset, sending it again");
+                    _ = SendCommandAsync("\x18", new CommandOptions { Meta = new CommandMeta { SourceId = "system" } });
+                }
+                await Task.Delay(15000 - SilentPortResendMs, cts.Token);
                 if (_isVerifying && !_hasReceivedGreeting)
                 {
                     _logger.LogWarning("No CNC greeting received within 15s, disconnecting (wrong device?)");
@@ -1220,6 +1235,7 @@ public partial class CncController : ICncController
 
     internal void HandleIncomingData(string trimmedData)
     {
+        _heardSinceOpen = true;
         // In raw mode (Ymodem etc.), skip line-based parsing
         if (_rawMode) return;
 
