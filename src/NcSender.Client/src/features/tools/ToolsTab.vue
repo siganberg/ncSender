@@ -1715,7 +1715,7 @@ onUnmounted(() => {
 
 /* What made a tool qualify: the searched words, and the ID, diameter or TLO a number matched. */
 .search-hit {
-  padding: 0 3px;
+  padding: 0;
   border-radius: 3px;
   background: color-mix(in srgb, var(--color-accent) 20%, transparent);
   box-shadow: inset 0 -1px 0 var(--color-accent);
