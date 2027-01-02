@@ -861,6 +861,7 @@
 import UnitInput from '@/components/UnitInput.vue';
 import { ref, computed, onMounted, onUnmounted, watch, nextTick, reactive } from 'vue';
 import { getAlarmHelp } from '@/lib/alarm-help';
+import { createCoolantConfirm } from '@/lib/coolant-switch';
 import * as THREE from 'three';
 import GCodeVisualizer from './visualizer/gcode-visualizer.js';
 import { createGridLines, createGridTickLabels, createWorkspaceOutline, createSideViewGrid, createCoordinateAxes, createDynamicAxisLabels, createHomeIndicator, setHomeIndicatorOpacity, getOverlayOpacity, generateCuttingPointer } from './visualizer/helpers.js';
@@ -4867,6 +4868,12 @@ watch(() => spindleViewMode.value, async (isSpindleView) => {
 // their time, so a drawbar or blow-off uses air only for that moment.
 const auxQuickTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 
+const coolantConfirm = createCoolantConfirm(
+  (onCommand) => (onCommand === 'M8' ? appStore.status.floodCoolant : appStore.status.mistCoolant) ?? false,
+  (switchKey, on) => { ioSwitchStates[switchKey] = on; }
+);
+onUnmounted(() => coolantConfirm.dispose());
+
 const toggleIOSwitch = async (switchKey: string) => {
   const currentState = ioSwitchStates[switchKey];
   const newState = !currentState;
@@ -4899,6 +4906,7 @@ const toggleIOSwitch = async (switchKey: string) => {
     if (onCmd === 'M8' || onCmd === 'M7') {
       const realtimeByte = onCmd === 'M8' ? 0xA0 : 0xA1;
       await api.sendCommandViaWebSocket({ command: String.fromCharCode(realtimeByte), displayCommand: newState ? onCmd : 'M9' });
+      coolantConfirm.sent(switchKey, onCmd);
       return;
     }
 

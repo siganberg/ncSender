@@ -210,6 +210,39 @@ public class GrblParserTests
     }
 
     [Fact]
+    public void ParseStatusReport_OverridesWithoutAccessories_CoolantOff()
+    {
+        var controller = CreateController();
+        controller.ParseStatusReport("<Run|FS:500,10000|Ov:100,100,100|A:SFM>");
+
+        MachineState? received = null;
+        controller.StatusReportReceived += s => received = s;
+
+        // The first report after a soft reset: overrides, no A: field.
+        controller.ParseStatusReport("<Idle|FS:0,0|Ov:100,100,100>");
+
+        Assert.NotNull(received);
+        Assert.False(received.FloodCoolant);
+        Assert.False(received.MistCoolant);
+    }
+
+    [Fact]
+    public void ParseStatusReport_NeitherOverridesNorAccessories_CoolantUnchanged()
+    {
+        var controller = CreateController();
+        controller.ParseStatusReport("<Run|FS:500,0|A:FM>");
+
+        MachineState? received = null;
+        controller.StatusReportReceived += s => received = s;
+
+        controller.ParseStatusReport("<Run|FS:600,0>");
+
+        Assert.NotNull(received);
+        Assert.True(received.FloodCoolant);
+        Assert.True(received.MistCoolant);
+    }
+
+    [Fact]
     public void ParseStatusReport_WCO()
     {
         var controller = CreateController();
