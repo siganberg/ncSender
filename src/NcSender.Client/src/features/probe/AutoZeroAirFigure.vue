@@ -54,8 +54,8 @@ const props = withDefaults(defineProps<{
 }>(), { still: false, probeActive: false, label: '', topLabel: '' });
 
 const emit = defineEmits<{
-  /** The step the tool is on (steps.length once it has finished), and whether it is touching. */
-  (e: 'progress', value: { step: number; done: boolean; touching: boolean }): void;
+  /** The step the tool is on (steps.length once it has finished). */
+  (e: 'progress', value: { step: number; done: boolean }): void;
 }>();
 
 const host = ref<HTMLDivElement | null>(null);
@@ -333,7 +333,6 @@ function frame(now: number) {
   camera.lookAt(aimNow);
 
   let hits = 0;
-  let touching = false;
   touches.forEach((touch, k) => {
     const age = t - times[touch.index];
     const on = moving && age >= 0 && age < 0.7;
@@ -341,22 +340,21 @@ function frame(now: number) {
     material.opacity = on ? 1 - age / 0.7 : 0;
     sparks[k].scale.setScalar(on ? 0.6 + age * 2 : 1);
     if (!props.still && age >= 0) hits++;
-    if (moving && age >= 0 && age < DWELL) touching = true;
   });
   const done = !props.still && p.done;
   touched.value = hits;
   centred.value = touches.length > 0 && hits === touches.length;
   finished.value = done;
   zero.visible = done && topView.value.zero;
-  ledMaterial?.color.setHex(props.probeActive || touching ? LED_HIT : LED_IDLE);
+  ledMaterial?.color.setHex(props.probeActive ? LED_HIT : LED_IDLE);
   if (topBit.value) {
     topBit.value.setAttribute('cx', String(p.v.x));
     topBit.value.setAttribute('cy', String(-p.v.y));
   }
 
   const step = props.still ? -1 : done ? routine.steps.length : path[p.leg].step;
-  const key = `${step}|${done}|${touching}`;
-  if (key !== lastProgress) { lastProgress = key; emit('progress', { step, done, touching }); }
+  const key = `${step}|${done}`;
+  if (key !== lastProgress) { lastProgress = key; emit('progress', { step, done }); }
 
   placeMarks();
   renderer.render(scene, camera);

@@ -1,5 +1,6 @@
 // The AutoZero Touch panel's strings. This edition has no translations.
 const TEXT: Record<string, string> = {
+  "test": "Touch the plate to the bit to test it",
   "topView": "Top view",
   "touching": "Touch",
   "zeroSet": "{what} zero set",

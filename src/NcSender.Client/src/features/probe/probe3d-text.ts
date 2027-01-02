@@ -1,5 +1,6 @@
 // The 3D Probe panel's strings. This edition has no translations.
 const TEXT: Record<string, string> = {
+  "test": "Push the probe tip gently to test it",
   "pictureLabel": "The 3D probe and the moves the routine makes",
   "measured": "{what} measured",
   "finds": "finds {what}",

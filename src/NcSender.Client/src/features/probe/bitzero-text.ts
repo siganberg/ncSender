@@ -1,6 +1,7 @@
 // The BitZero panel's own strings. This edition has no translations. What
 // reads the same on the AutoZeroAir tab is written once, there.
 const TEXT: Record<string, string> = {
+  "test": "Touch the probe to the bit to test it",
   "lead.bore": "Touches inside the hole find its center, and that center is the corner of the material.",
   "lead.z": "Z from the flat top of the probe, sitting on top of the material.",
   "lead.edge": "Uses the flat outer side of the probe, like a touch plate. Needs the bit diameter.",

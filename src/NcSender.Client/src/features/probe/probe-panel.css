@@ -23,13 +23,14 @@
 .aza__stage { position: relative; flex: 1 1 auto; min-height: 280px; }
 .aza__badge {
   position: absolute; left: 12px; top: 10px; display: flex; align-items: center; gap: 8px;
-  padding: 5px 11px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+  max-width: calc(100% - 210px); padding: 5px 11px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
   color: var(--color-text-primary);
   background: color-mix(in srgb, var(--color-surface) 84%, transparent);
   border: 1px solid var(--aza-line);
 }
-.aza__badge i { width: 9px; height: 9px; border-radius: 50%; background: #3ccf63; box-shadow: 0 0 0 3px color-mix(in srgb, #3ccf63 25%, transparent); }
-.aza__badge.is-hit i { background: #e45858; box-shadow: 0 0 0 3px color-mix(in srgb, #e45858 30%, transparent); }
+.aza__badge i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #3ccf63; box-shadow: 0 0 0 3px color-mix(in srgb, #3ccf63 25%, transparent); }
+.aza__badge.is-touch i { background: #e45858; box-shadow: 0 0 0 3px color-mix(in srgb, #e45858 30%, transparent); }
+.aza__badge.is-waiting i { background: #f2b134; box-shadow: 0 0 0 3px color-mix(in srgb, #f2b134 30%, transparent); }
 .aza__extras {
   position: absolute; right: 12px; top: 8px; display: flex; align-items: center;
   padding: 5px 8px 5px 12px; border-radius: 10px;

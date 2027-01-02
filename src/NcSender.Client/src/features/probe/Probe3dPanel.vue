@@ -16,15 +16,19 @@
           :side="side"
           :center-axes="centerAxes"
           :probe-z-first="probeZFirst"
-          :still="isProbing"
+          :still="isProbing || connectionTest === 'waiting'"
           :probe-active="probeActive"
           :label="tr('pictureLabel')"
           :top-label="shared('topView')"
           @progress="progress = $event"
         />
-        <div class="aza__badge" :class="{ 'is-hit': probeActive || progress.touching }">
-          <i></i>{{ probeActive || progress.touching ? shared('touching') : shared('ready') }}
-        </div>
+        <ProbeStatusLight
+          :probe-active="probeActive"
+          :test="connectionTest"
+          :ready="shared('ready')"
+          :touching="shared('touching')"
+          :test-text="tr('test')"
+        />
         <div class="aza__extras"><slot name="extras"></slot></div>
         <div class="aza__done" :class="{ 'is-on': progress.done }">{{ measureOnly ? tr('measured', { what: setsAll }) : shared('zeroSet', { what: setsAll }) }}</div>
       </div>
@@ -107,6 +111,8 @@
 import { probeAxisLabel } from './axis-label';
 import { computed, ref, watch } from 'vue';
 import Probe3dFigure from './Probe3dFigure.vue';
+import ProbeStatusLight from './ProbeStatusLight.vue';
+import type { ConnectionTestState } from './connection-test';
 import { buildProbe3dRoutine, isProbe3dAxis, type P3dAxis } from './probe3d-routine';
 import { useAutoZeroAirText } from './autozeroair-text';
 import { useProbe3dText } from './probe3d-text';
@@ -123,6 +129,7 @@ const props = withDefaults(defineProps<{
   measureOnly?: boolean;
   isProbing: boolean;
   probeActive: boolean;
+  connectionTest: ConnectionTestState;
 }>(), { centerAxes: 'XY', probeZFirst: false, measureOnly: false });
 
 const emit = defineEmits<{
@@ -136,7 +143,7 @@ const tr = useProbe3dText();
 const shared = useAutoZeroAirText();
 const EDGES: P3dAxis[] = ['XYZ', 'XY', 'Z', 'X', 'Y'];
 const figure = ref<InstanceType<typeof Probe3dFigure> | null>(null);
-const progress = ref({ step: -1, done: false, touching: false });
+const progress = ref({ step: -1, done: false });
 
 const axis = computed<P3dAxis>(() => (isProbe3dAxis(props.axis) ? props.axis : 'XYZ'));
 const edgeIndex = computed(() => EDGES.indexOf(axis.value));
