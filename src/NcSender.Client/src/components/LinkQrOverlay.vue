@@ -29,6 +29,9 @@
 import { ref, watch } from 'vue';
 import QRCode from 'qrcode';
 import { qrLink, dismissLinkQr } from '../lib/kiosk-links';
+import { trackOpenDialog } from '@/composables/useOpenDialogs';
+
+trackOpenDialog(() => !!qrLink.value);
 
 const dataUrl = ref('');
 const error = ref('');

@@ -36,6 +36,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from 'vue';
 import { pushEscapeHandler } from '@/lib/escape-stack';
+import { trackOpenDialog } from '@/composables/useOpenDialogs';
 
 const props = defineProps<{
   showHeader?: boolean;
@@ -72,6 +73,8 @@ const handleBackdropClick = () => {
     emit('close');
   }
 };
+
+trackOpenDialog();
 
 let releaseEscape: (() => void) | null = null;
 

@@ -42,6 +42,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { api } from '@/lib/api';
+import { trackOpenDialog } from '@/composables/useOpenDialogs';
 
 interface PluginDialogData {
   pluginId: string;
@@ -52,6 +53,7 @@ interface PluginDialogData {
 }
 
 const show = ref(false);
+trackOpenDialog(() => show.value);
 const dialogData = ref<PluginDialogData>({
   pluginId: '',
   title: '',

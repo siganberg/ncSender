@@ -361,43 +361,48 @@
 
       <!-- Alarm: a dialog scoped to the visualizer card (centred in it, no
            full-screen scrim), styled like the app's dialogs rather than a
-           glowing banner. -->
-      <div class="visualizer-dialog" v-if="alarmMessage">
-        <div class="visualizer-dialog__panel alarm-message-warning" role="alertdialog" aria-live="assertive">
-          <h3 class="visualizer-dialog__title">{{ alarmHelp ? alarmHelp.title : 'Alarm' }}</h3>
-          <div class="visualizer-dialog__content alarm-message-body">
-            <div class="visualizer-dialog__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
-                <path d="M12 9v4" />
-                <path d="M12 17h.01" />
-              </svg>
+           glowing banner. Dialogs cover this card, so while one is open the
+           alarm moves above it: centred over the probe dialog, and a slim bar
+           at the top for the rest, since clearing an alarm can mean changing
+           a setting in the dialog underneath. -->
+      <Teleport to="body" :disabled="alarmPlacement === 'card'">
+        <div class="visualizer-dialog" :class="alarmPlacementClass" v-if="alarmMessage">
+          <div class="visualizer-dialog__panel alarm-message-warning" role="alertdialog" aria-live="assertive">
+            <h3 class="visualizer-dialog__title">{{ alarmHelp ? alarmHelp.title : 'Alarm' }}</h3>
+            <div class="visualizer-dialog__content alarm-message-body">
+              <div class="visualizer-dialog__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+                  <path d="M12 9v4" />
+                  <path d="M12 17h.01" />
+                </svg>
+              </div>
+              <div class="visualizer-dialog__text">
+                <p v-if="alarmHelp" class="visualizer-dialog__message">{{ alarmHelp.fix }}</p>
+                <p v-if="alarmCode != null || !alarmHelp" :class="alarmHelp ? 'visualizer-dialog__detail' : 'visualizer-dialog__message'">
+                  <span v-if="alarmCode != null" class="visualizer-dialog__code">Alarm {{ alarmCode }}</span>
+                  {{ alarmMessage }}
+                </p>
+              </div>
             </div>
-            <div class="visualizer-dialog__text">
-              <p v-if="alarmHelp" class="visualizer-dialog__message">{{ alarmHelp.fix }}</p>
-              <p v-if="alarmCode != null || !alarmHelp" :class="alarmHelp ? 'visualizer-dialog__detail' : 'visualizer-dialog__message'">
-                <span v-if="alarmCode != null" class="visualizer-dialog__code">Alarm {{ alarmCode }}</span>
-                {{ alarmMessage }}
-              </p>
+            <p v-if="unlockBlocked" class="visualizer-dialog__blocked">
+              The controller refuses to unlock while the cause is still active. Release the E-stop, clear the switch, or fix the motor fault input, and it will unlock on the next try.
+            </p>
+            <div class="visualizer-dialog__actions alarm-message-right">
+              <button class="alarm-unlock-btn" :class="{ unlocking }" :disabled="unlocking" @click="handleUnlock">
+                <span v-if="unlocking" class="alarm-unlock-btn__spinner" aria-hidden="true"></span>
+                <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M17 11H7C5.89543 11 5 11.8954 5 13V19C5 20.1046 5.89543 21 7 21H17C18.1046 21 19 20.1046 19 19V13C19 11.8954 18.1046 11 17 11Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="12" cy="16" r="1" fill="currentColor"/>
+                  <path d="M7 11V7C7 5.67392 7.52678 4.40215 8.46447 3.46447C9.40215 2.52678 10.6739 2 12 2C13.3261 2 14.5979 2.52678 15.5355 3.46447C16.4732 4.40215 17 5.67392 17 7V11" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <template v-if="unlocking">Unlocking… {{ unlockSecondsLeft }}s</template>
+                <template v-else>Press to Unlock</template>
+              </button>
             </div>
-          </div>
-          <p v-if="unlockBlocked" class="visualizer-dialog__blocked">
-            The controller refuses to unlock while the cause is still active. Release the E-stop, clear the switch, or fix the motor fault input, and it will unlock on the next try.
-          </p>
-          <div class="visualizer-dialog__actions alarm-message-right">
-            <button class="alarm-unlock-btn" :class="{ unlocking }" :disabled="unlocking" @click="handleUnlock">
-              <span v-if="unlocking" class="alarm-unlock-btn__spinner" aria-hidden="true"></span>
-              <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M17 11H7C5.89543 11 5 11.8954 5 13V19C5 20.1046 5.89543 21 7 21H17C18.1046 21 19 20.1046 19 19V13C19 11.8954 18.1046 11 17 11Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                <circle cx="12" cy="16" r="1" fill="currentColor"/>
-                <path d="M7 11V7C7 5.67392 7.52678 4.40215 8.46447 3.46447C9.40215 2.52678 10.6739 2 12 2C13.3261 2 14.5979 2.52678 15.5355 3.46447C16.4732 4.40215 17 5.67392 17 7V11" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              <template v-if="unlocking">Unlocking… {{ unlockSecondsLeft }}s</template>
-              <template v-else>Press to Unlock</template>
-            </button>
           </div>
         </div>
-      </div>
+      </Teleport>
 
       <!-- Out of bounds warning: the single place this is shown (pre-run and
            while running) so the Job Info card stays a plain info card. -->
@@ -861,6 +866,8 @@
 import UnitInput from '@/components/UnitInput.vue';
 import { ref, computed, onMounted, onUnmounted, watch, nextTick, reactive } from 'vue';
 import { getAlarmHelp } from '@/lib/alarm-help';
+import { getAlarmPlacement } from '@/lib/alarm-placement';
+import { isAnyDialogOpen } from '@/composables/useOpenDialogs';
 import * as THREE from 'three';
 import GCodeVisualizer from './visualizer/gcode-visualizer.js';
 import { createGridLines, createGridTickLabels, createWorkspaceOutline, createSideViewGrid, createCoordinateAxes, createDynamicAxisLabels, createHomeIndicator, setHomeIndicatorOpacity, getOverlayOpacity, generateCuttingPointer } from './visualizer/helpers.js';
@@ -1315,6 +1322,12 @@ const autoFitMode = ref(false); // Auto-fit mode - off by default
 const toolPathColors = ref<{ number: number; color: number; visible: boolean }[]>([]); // Tool colors for legend
 const showFileManager = ref(false);
 const showProbeDialog = ref(false);
+const alarmPlacement = computed(() => getAlarmPlacement(showProbeDialog.value, isAnyDialogOpen.value));
+const alarmPlacementClass = computed(() => ({
+  'visualizer-dialog--over-probe': alarmPlacement.value === 'over-probe',
+  'visualizer-dialog--bar': alarmPlacement.value === 'bar',
+  'visualizer-dialog--bar-blocked': alarmPlacement.value === 'bar' && unlockBlocked.value,
+}));
 const showStartFromLineDialog = ref(false);
 const startFromLineInitial = ref(1);
 
@@ -7297,6 +7310,13 @@ body.theme-light .dot--rapid {
   pointer-events: none;
 }
 
+/* Above the probe dialog (9999) and its calibration dialog (10045), below
+   the gate dialogs (10050 and up). */
+.visualizer-dialog--over-probe {
+  position: fixed;
+  z-index: 10046;
+}
+
 .visualizer-dialog__panel {
   pointer-events: auto;
   display: flex;
@@ -7390,6 +7410,35 @@ body.theme-light .dot--rapid {
   gap: var(--gap-sm, 10px);
   margin-top: var(--gap-sm, 8px);
 }
+
+/* Bar above every dialog, gate dialogs included. */
+.visualizer-dialog--bar {
+  position: fixed;
+  inset: 8px 0 auto;
+  z-index: 10100;
+  padding: 0 8px;
+}
+.visualizer-dialog--bar .visualizer-dialog__panel {
+  flex-direction: row;
+  align-items: center;
+  width: min(900px, 100%);
+  padding: 8px 12px 8px 16px;
+  border-color: #ff6b6b;
+}
+.visualizer-dialog--bar .visualizer-dialog__title {
+  flex: 0 0 auto;
+  max-width: 200px;
+  font-size: 0.95rem;
+  text-align: left;
+}
+.visualizer-dialog--bar .visualizer-dialog__content { flex: 1 1 auto; min-width: 0; }
+.visualizer-dialog--bar .visualizer-dialog__message { font-size: 0.8rem; line-height: 1.35; }
+.visualizer-dialog--bar .visualizer-dialog__blocked { flex: 1 1 auto; margin: 0; padding: 0; background: none; font-size: 0.8rem; line-height: 1.35; }
+.visualizer-dialog--bar .visualizer-dialog__actions { flex: 0 0 auto; margin: 0; }
+.visualizer-dialog--bar .visualizer-dialog__icon,
+.visualizer-dialog--bar .visualizer-dialog__detail,
+.visualizer-dialog--bar-blocked .visualizer-dialog__content { display: none; }
+.visualizer-dialog--bar .alarm-unlock-btn { padding: 8px 16px; font-size: 0.85rem; white-space: nowrap; }
 
 .alarm-unlock-btn {
   display: flex;
