@@ -17,15 +17,19 @@
           :both="both"
           :corner="sitsOn"
           :bit="pictureBit"
-          :still="isProbing"
+          :still="isProbing || connectionTest === 'waiting'"
           :probe-active="probeActive"
           :label="tr('pictureLabel')"
           :top-label="tr('topView')"
           @progress="progress = $event"
         />
-        <div class="aza__badge" :class="{ 'is-hit': probeActive || progress.touching }">
-          <i></i>{{ probeActive || progress.touching ? tr('touching') : tr('ready') }}
-        </div>
+        <ProbeStatusLight
+          :probe-active="probeActive"
+          :test="connectionTest"
+          :ready="tr('ready')"
+          :touching="tr('touching')"
+          :test-text="tr('test')"
+        />
         <!-- The connection test switch, by the light it is about. -->
         <div class="aza__extras"><slot name="extras"></slot></div>
         <div class="aza__done" :class="{ 'is-on': progress.done }">{{ tr('zeroSet', { what: setsAll }) }}</div>
@@ -110,6 +114,8 @@
 import { probeAxisLabel } from './axis-label';
 import { computed, ref, watch } from 'vue';
 import AutoZeroTouchFigure from './AutoZeroTouchFigure.vue';
+import ProbeStatusLight from './ProbeStatusLight.vue';
+import type { ConnectionTestState } from './connection-test';
 import { autoZeroTouchCorner, buildAutoZeroTouchRoutine, type AztAxis } from './autozerotouch-routine';
 import { useAutoZeroTouchText } from './autozerotouch-text';
 
@@ -121,6 +127,7 @@ const props = defineProps<{
   side: string | null;
   isProbing: boolean;
   probeActive: boolean;
+  connectionTest: ConnectionTestState;
 }>();
 
 const emit = defineEmits<{
@@ -135,7 +142,7 @@ defineOptions({ inheritAttrs: false });
 const tr = useAutoZeroTouchText();
 const AXES: AztAxis[] = ['XYZ', 'XY', 'Z', 'X', 'Y'];
 const figure = ref<InstanceType<typeof AutoZeroTouchFigure> | null>(null);
-const progress = ref({ step: -1, done: false, touching: false });
+const progress = ref({ step: -1, done: false });
 
 // The dialog can arrive on an axis this plate has no routine for.
 const axis = computed<AztAxis>(() => (AXES.includes(props.axis as AztAxis) ? props.axis as AztAxis : 'XYZ'));

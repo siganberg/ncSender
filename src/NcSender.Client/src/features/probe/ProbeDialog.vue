@@ -92,6 +92,7 @@
             v-model:side="selectedSide"
             :is-probing="isProbing"
             :probe-active="props.probeActive"
+            :connection-test="connectionTest"
           >
             <template #fields>
               <template v-if="probeType === '3d-probe'">
@@ -664,6 +665,7 @@
         <footer class="probe-main__footer">
           <span v-if="startError" class="probe-main__error" role="alert">{{ startError }}</span>
           <button v-if="probeType === 'nczeroair'" type="button" class="probe-dialog__btn probe-dialog__btn--primary probe-main__calibrate" :disabled="isProbing" @click="ncZeroAirCalibrationOpen = true">Calibrate probe</button>
+          <button v-if="probeType === '3d-probe'" type="button" class="probe-dialog__btn probe-dialog__btn--primary probe-main__calibrate" :disabled="isProbing" @click="backlashOpen = true">Check backlash</button>
           <button @click="handleStartProbe" class="probe-dialog__btn probe-dialog__btn--primary" :disabled="isPrimaryActionDisabled">{{ primaryButtonLabel }}</button>
         </footer>
       </section>
@@ -684,12 +686,14 @@ import StandardBlockPanel from './StandardBlockPanel.vue';
 import AutoZeroTouchPanel from './AutoZeroTouchPanel.vue';
 import ToolSetterPanel from './ToolSetterPanel.vue';
 import ProbeStepper from './ProbeStepper.vue';
+import { useConnectionTest } from './connection-test';
 import StepControl from '../jog/StepControl.vue';
 import JogControls from '../jog/JogControls.vue';
 import { api } from '../../lib/api.js';
 import { updateSettings } from '../../lib/settings-store.js';
-import { startProbe as startProbeOperation, stopProbe } from './api';
+import { startProbe as startProbeOperation, stopProbe, unlockMachine } from './api';
 import { ncZeroAirCalibrationOpen } from './nczeroair-calibration';
+import { backlashOpen } from './backlash';
 import { useAppStore } from '../../composables/use-app-store';
 import {
   mmToInches, inchesToMm, mmPerMinToInPerMin, inPerMinToMmPerMin,
@@ -789,7 +793,7 @@ const appStore = useAppStore();
 const jogStep = ref(appStore.unitsPreference.value === 'imperial' ? 0.1 : 1);
 const jogFeedRate = ref(appStore.unitsPreference.value === 'imperial' ? 100 : 3000);
 const requireConnectionTest = ref(false);
-const connectionTestPassed = ref(false);
+const { state: connectionTest, reset: resetConnectionTest } = useConnectionTest(requireConnectionTest, () => props.probeActive, probeType);
 const zThickness = ref(15);
 // Cache of the last-loaded zThickness per probe type. Lets the type
 // watcher swap the input value without re-fetching from the settings
@@ -1022,13 +1026,15 @@ const hasValidationErrors = computed(() => {
   return Object.values(errors.value).some(error => error !== '');
 });
 
-const primaryButtonLabel = computed(() => (isAlarmState.value ? 'Unlock' : 'Start Probe'));
+const primaryButtonLabel = computed(() => (isAlarmState.value ? 'Unlock'
+  : connectionTest.value === 'waiting' && !props.isProbing ? 'Waiting for probe touch'
+  : 'Start Probe'));
 const isPrimaryActionDisabled = computed(() => {
   if (isAlarmState.value) {
     return false;
   }
 
-  return props.isProbing || hasValidationErrors.value || (requireConnectionTest.value && !connectionTestPassed.value) || (['X', 'Y'].includes(probingAxis.value) && !selectedSide.value);
+  return props.isProbing || hasValidationErrors.value || connectionTest.value === 'waiting' || (['X', 'Y'].includes(probingAxis.value) && !selectedSide.value);
 });
 
 // Validation functions
@@ -1523,8 +1529,7 @@ const resetTransientState = () => {
     yDimension: ''
   };
 
-  // Reset connection test state
-  connectionTestPassed.value = false;
+  resetConnectionTest();
 };
 
 // Load settings when dialog opens
@@ -1677,13 +1682,6 @@ watch(() => props.show, async (isShown) => {
   }
 });
 
-// Watch for probe active state to detect connection test
-watch(() => props.probeActive, (isActive) => {
-  if (requireConnectionTest.value && isActive && !connectionTestPassed.value) {
-    connectionTestPassed.value = true;
-  }
-});
-
 // Initialize jogStep to match current units on mount
 onMounted(() => {
   const currentStepOptions = stepOptions.value;
@@ -1702,8 +1700,6 @@ watch(() => appStore.unitsPreference.value, (newUnits) => {
 
 // Handler for connection test toggle
 const handleConnectionTestToggle = async () => {
-  connectionTestPassed.value = false;
-
   if (!isInitialLoad) {
     try {
       await updateSettings({ probe: { requireConnectionTest: requireConnectionTest.value } });
@@ -1901,12 +1897,7 @@ const removeStandardBlockDiameter = async (diameter: number) => {
 const handleStartProbe = async () => {
   if (isAlarmState.value) {
     try {
-      // Send soft-reset first
-      await api.sendCommand('\x18', { meta: { sourceId: 'client' } });
-      // Wait 500ms for controller to process soft-reset
-      await new Promise(resolve => setTimeout(resolve, 500));
-      // Then send unlock to clear alarm state
-      await api.sendCommand('$X', { meta: { sourceId: 'client' } });
+      await unlockMachine();
     } catch (error) {
       console.error('[Probe] Failed to unlock machine from probe dialog:', error);
     }

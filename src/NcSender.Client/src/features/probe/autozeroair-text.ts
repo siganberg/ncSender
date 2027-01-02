@@ -1,5 +1,6 @@
 // The AutoZeroAir panel's strings. This edition has no translations.
 const TEXT: Record<string, string> = {
+  "test": "Touch the bit to the probe to test it",
   "pictureLabel": "The probe on the material, and the moves the routine makes",
   "topView": "Top view",
   "ready": "Probe ready",

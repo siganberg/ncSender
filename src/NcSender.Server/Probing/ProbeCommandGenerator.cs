@@ -49,6 +49,7 @@ public static class ProbeCommandGenerator
             "nczeroair" => GenerateNcZeroAir(probingAxis, options, errors),
             "bitzero" => GenerateBitZero(probingAxis, options, errors),
             "tool-length-setter" => GenerateToolLengthSetter(probingAxis, options, errors),
+            "backlash" => GenerateBacklash(probingAxis, errors),
             _ => null
         };
 
@@ -56,6 +57,13 @@ public static class ProbeCommandGenerator
             errors.Add("Invalid probe type");
 
         return (commands ?? [], errors);
+    }
+
+    private static List<string>? GenerateBacklash(string approach, List<string> errors)
+    {
+        if (BacklashStrategy.Approaches.Contains(approach)) return BacklashStrategy.GetRoutine(approach);
+        errors.Add("Invalid probing axis for selected probe type");
+        return null;
     }
 
     private static List<string>? Generate3DProbe(

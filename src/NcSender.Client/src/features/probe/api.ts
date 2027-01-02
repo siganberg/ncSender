@@ -38,6 +38,41 @@ export interface ProbeOptions {
  * Start a probing operation
  */
 export async function startProbe(options: ProbeOptions) {
+  return postStart(options);
+}
+
+/** Measure the slack in one axis; the readings are in mm. */
+export async function startBacklash(approach: string): Promise<{ backlashReadings: number[] | null; touchSpread: number | null; touchPosition: number | null }> {
+  return postStart({ probeType: 'backlash', probingAxis: approach });
+}
+
+/** Clear an alarm: a soft reset, then the unlock once the controller is back. */
+export async function unlockMachine() {
+  await api.sendCommand('\x18', { meta: { sourceId: 'client' } });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await api.sendCommand('$X', { meta: { sourceId: 'client' } });
+}
+
+export interface BacklashCompensation { supported: boolean; values: Partial<Record<'X' | 'Y' | 'Z', number>> }
+
+/** The controller's own backlash settings, mm, asked from the controller itself. */
+export async function getBacklashCompensation(): Promise<BacklashCompensation> {
+  return compensation();
+}
+
+/** Overwrite them, for the axes given; answers with what the controller holds afterwards. */
+export async function writeBacklashCompensation(values: BacklashCompensation['values']): Promise<BacklashCompensation> {
+  return compensation({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values) });
+}
+
+async function compensation(init?: RequestInit) {
+  const response = await fetch(`${api.baseUrl}/api/probe/backlash-compensation`, init);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Failed to reach the backlash settings');
+  return data;
+}
+
+async function postStart(options: object) {
   const response = await fetch(`${api.baseUrl}/api/probe/start`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
