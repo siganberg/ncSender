@@ -1016,7 +1016,13 @@ public partial class JsPluginEngine : IJsPluginEngine
                 id = ++state.NextTimerId;
                 timer = new Timer(_ =>
                 {
-                    lock (_lock)
+                    // A tick that finds the lock taken is dropped, never queued:
+                    // a plugin waiting on a dialog holds the lock for as long as
+                    // the operator takes, and ticks waiting behind it would each
+                    // keep a pool thread until the server has none left to answer
+                    // the dialog with.
+                    if (!_lock.TryEnter()) return;
+                    try
                     {
                         // Same engine only: timer ids restart at 1 after a reload.
                         if (!_plugins.TryGetValue(pluginId, out var s) || !ReferenceEquals(s.JintEngine, engine) || !s.Timers.ContainsKey(id))
@@ -1027,6 +1033,7 @@ public partial class JsPluginEngine : IJsPluginEngine
                             _logger.LogWarning(ex, "plugin {PluginId} setInterval callback threw", pluginId);
                         }
                     }
+                    finally { _lock.Exit(); }
                 }, null, period, period);
                 state.Timers[id] = timer;
             }
