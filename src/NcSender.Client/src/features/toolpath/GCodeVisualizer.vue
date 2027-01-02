@@ -2000,6 +2000,16 @@ let isPanning = false;
 let cameraTarget = new THREE.Vector3(0, 0, 0);
 let pendingResizeFrame: number | null = null;
 
+// Trying to turn Top or Side (right-drag, or a two-finger drag on touch)
+// switches to 3D and keeps turning from the view on screen. The drag waits
+// for a few pixels so a right-click or a pinch stays what it was.
+const ORBIT_SWITCH_THRESHOLD_PX = 10;
+let orbitSwitchArmed = false;
+let orbitSwitchStart = { x: 0, y: 0 };
+let orbitSwitchStartDistance = 0;
+let orbitSwitchedThisDrag = false;
+let orbitHandoff: { position: THREE.Vector3; target: THREE.Vector3; height: number } | null = null;
+
 // True between webglcontextlost and webglcontextrestored. Every GL call in that
 // window is rejected by the driver, which is how a single GPU blip turned into
 // an endless "glTexStorage2D: Texture is immutable" flood and a blank canvas
@@ -2523,6 +2533,59 @@ const onMouseDown = (event: MouseEvent) => {
     (props.view === 'split' && activeSplitViewport !== 'iso');
   isPanning = event.button === 0; // Left click for panning in all views
   isRotating = event.button === 2 && !isOrthographicView; // Right click for rotation (3D only)
+  armOrbitSwitch(event.button === 2, event.clientX, event.clientY);
+};
+
+const armOrbitSwitch = (wantsOrbit: boolean, x: number, y: number) => {
+  orbitSwitchedThisDrag = false;
+  orbitSwitchArmed = wantsOrbit && (props.view === 'top' || props.view === 'front');
+  orbitSwitchStart = { x, y };
+};
+
+const switchToIsoFromCurrentView = () => {
+  if (!camera) return;
+  orbitSwitchArmed = false;
+  orbitSwitchedThisDrag = true;
+  const target = cameraTarget.clone();
+  const offset = camera.position.clone().sub(target);
+  const radius = offset.length();
+  if (props.view === 'top' && radius > 1e-6) {
+    // Straight down has no Z-up heading; start just south of the pole so
+    // +Y stays at the top of the screen, as it was in Top
+    const phi = 0.05;
+    offset.set(0, -radius * Math.sin(phi), radius * Math.cos(phi));
+  }
+  orbitHandoff = {
+    position: target.clone().add(offset),
+    target,
+    height: camera.top - camera.bottom,
+  };
+  isRotating = true;
+  isPanning = false;
+  emit('change-view', 'iso');
+  updateSettings({ defaultGcodeView: 'iso' }).catch((error) => {
+    console.error('[GCodeVisualizer] Failed to save view setting.', JSON.stringify({ error: error.message }));
+  });
+};
+
+const applyOrbitHandoff = () => {
+  if (!camera || !orbitHandoff) return;
+  const { position, target, height } = orbitHandoff;
+  orbitHandoff = null;
+  const aspect = (camera.right - camera.left) / (camera.top - camera.bottom);
+  camera.top = height / 2;
+  camera.bottom = -height / 2;
+  camera.right = height * aspect / 2;
+  camera.left = -height * aspect / 2;
+  camera.updateProjectionMatrix();
+  cameraTarget.copy(target);
+  camera.position.copy(position);
+  camera.up.set(0, 0, 1);
+  camera.lookAt(cameraTarget);
+  updatePointerScale();
+  updateAxisLabelsScale();
+  markCameraMoved();
+  requestRender(true);
 };
 
 const onMouseMove = (event: MouseEvent) => {
@@ -2544,6 +2607,17 @@ const onMouseMove = (event: MouseEvent) => {
   }
 
   if (!activeCamera) return;
+
+  if (orbitSwitchArmed) {
+    const dx = event.clientX - orbitSwitchStart.x;
+    const dy = event.clientY - orbitSwitchStart.y;
+    if (dx * dx + dy * dy >= ORBIT_SWITCH_THRESHOLD_PX * ORBIT_SWITCH_THRESHOLD_PX) {
+      switchToIsoFromCurrentView();
+    }
+    previousMousePosition = { x: event.clientX, y: event.clientY };
+    return;
+  }
+
   if (deltaX !== 0 || deltaY !== 0) markCameraMoved();
 
   if (isRotating) {
@@ -2604,7 +2678,7 @@ const onMouseUp = (event: MouseEvent | Event) => {
   if (event instanceof MouseEvent && event.button === 2) {
     const clickDuration = Date.now() - rightClickStartTime;
     const isValidView = props.view === 'top' || props.view === 'front' || props.view === 'iso';
-    if (clickDuration < 300 && isValidView && !isJobRunning.value) {
+    if (clickDuration < 300 && isValidView && !isJobRunning.value && !orbitSwitchedThisDrag) {
       showContextMenuAt(rightClickStartPos.x, rightClickStartPos.y);
     }
   }
@@ -2612,6 +2686,7 @@ const onMouseUp = (event: MouseEvent | Event) => {
   isDragging = false;
   isRotating = false;
   isPanning = false;
+  orbitSwitchArmed = false;
   activeSplitViewport = null;
 };
 
@@ -2837,6 +2912,8 @@ const onTouchStart = (event: TouchEvent) => {
     const dx = touch2.clientX - touch1.clientX;
     const dy = touch2.clientY - touch1.clientY;
     lastTouchDistance = Math.sqrt(dx * dx + dy * dy);
+    armOrbitSwitch(true, centerX, centerY);
+    orbitSwitchStartDistance = lastTouchDistance;
 
     lastTapTime = 0;
     lastTapPosition = { x: 0, y: 0 };
@@ -2867,6 +2944,16 @@ const onTouchMove = (event: TouchEvent) => {
       x: (touch1.clientX + touch2.clientX) / 2,
       y: (touch1.clientY + touch2.clientY) / 2
     };
+
+    // A pinch that spreads the fingers before they travel together is a
+    // zoom, not a turn
+    if (orbitSwitchArmed) {
+      const spread = Math.hypot(touch2.clientX - touch1.clientX, touch2.clientY - touch1.clientY);
+      const travel = Math.hypot(newCenter.x - orbitSwitchStart.x, newCenter.y - orbitSwitchStart.y);
+      if (Math.abs(spread - orbitSwitchStartDistance) > Math.max(travel, ORBIT_SWITCH_THRESHOLD_PX)) {
+        orbitSwitchArmed = false;
+      }
+    }
 
     // Pan based on center movement
     onMouseMove({ clientX: newCenter.x, clientY: newCenter.y } as MouseEvent);
@@ -4475,7 +4562,9 @@ watch(() => props.view, (newView) => {
       fitCameraToBounds(getGridBounds(), newView);
     }
     restoreCamera(newView);
+    if (newView === 'iso') applyOrbitHandoff();
   }
+  orbitHandoff = null;
   // Update pointer opacity
   updatePointerOpacity();
 });
