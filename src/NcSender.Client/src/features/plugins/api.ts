@@ -83,6 +83,8 @@ export interface ToolMenuItem {
   label: string;
   clientOnly?: boolean;
   icon?: string | null;
+  // The plugin's version, for the icon's URL (?v=)
+  version?: string;
 }
 
 export async function fetchPlugins(): Promise<PluginListItem[]> {

@@ -106,7 +106,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { api } from '@/lib/api.js';
 import { settingsStore, updateSettings } from '@/lib/settings-store.js';
 
-export interface LauncherItem { pluginId: string; label: string; icon?: string; clientOnly?: boolean }
+export interface LauncherItem { pluginId: string; label: string; icon?: string; clientOnly?: boolean; version?: string }
 export interface LauncherLabels { hint: string; sortAZ: string; hide: string; hidden: string; allHidden: string }
 
 const props = defineProps<{
@@ -118,8 +118,9 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'run', item: LauncherItem): void }>();
 
 const keyOf = (item: LauncherItem) => `${item.pluginId}-${item.label}`;
+// ?v=<plugin version>: the icon is cached until the plugin's next release
 const iconUrl = (item: LauncherItem) =>
-  `${api.baseUrl}/api/plugins/${item.pluginId}/icon?file=${encodeURIComponent(item.icon || '')}`;
+  `${api.baseUrl}/api/plugins/${item.pluginId}/icon?file=${encodeURIComponent(item.icon || '')}${item.version ? `&v=${encodeURIComponent(item.version)}` : ''}`;
 
 const list = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];

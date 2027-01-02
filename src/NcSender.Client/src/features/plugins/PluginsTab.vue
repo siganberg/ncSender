@@ -1407,7 +1407,7 @@ const setTab = (tab: PluginTab) => {
 };
 
 const entryIcon = (entry: PluginEntry): string | null => {
-  if (entry.installed?.hasIcon && !brokenIcons.value[entry.id]) return `${api.baseUrl}/api/plugins/${entry.id}/icon`;
+  if (entry.installed?.hasIcon && !brokenIcons.value[entry.id]) return `${api.baseUrl}/api/plugins/${entry.id}/icon${entry.installed.version ? `?v=${encodeURIComponent(entry.installed.version)}` : ''}`;
   if (entry.registry?.iconUrl && !brokenRegistryIcons.value[entry.id]) return entry.registry.iconUrl;
   return null;
 };
