@@ -203,7 +203,7 @@
             <!-- Expanded: the tool's name first; diameter and type only when
                  it has no name. -->
             <span v-if="showToolInfo === e.key && e.tool" class="tool-name-expanded">
-              <span class="tool-id-label">#{{ e.id }}</span>
+              <span class="tool-id-label">T{{ e.id }}</span>
               <template v-if="e.tool.name && e.tool.name.trim()"> · {{ e.tool.name.trim() }}</template>
               <template v-else>
                 <span v-if="e.tool.diameter"> · Ø{{ formatDiameter(e.tool.diameter) }}{{ getDistanceUnitLabel(appStore.unitsPreference.value) }}</span>
